@@ -12,6 +12,7 @@ import { DeleteArchivedModal } from './components/DeleteArchivedModal.js';
 import { DirectoryModal } from './components/DirectoryModal.js';
 import { EditActionBar } from './components/EditActionBar.js';
 import { IntroBubble } from './components/IntroBubble.js';
+import { MachineRamPanel } from './components/MachineRamPanel.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
 import { PermissionCards } from './components/PermissionCards.js';
 import { QuotaPanel } from './components/QuotaPanel.js';
@@ -37,6 +38,7 @@ import { useKeyboardViewport } from './hooks/useKeyboardViewport.js';
 import { browserStorage, useProjectOffice } from './hooks/useProjectOffice.js';
 import { useSessionResources } from './hooks/useSessionResources.js';
 import { useTerminalDrawer } from './hooks/useTerminalDrawer.js';
+import { useTokenUsage } from './hooks/useUsageFigures.js';
 import { MobileShell } from './mobile/MobileShell.js';
 import { useMobileShell } from './mobile/useMobileShell.js';
 import { OfficeCanvas } from './office/components/OfficeCanvas.js';
@@ -59,6 +61,7 @@ import type { SessionInput, SessionRow } from './office/sessionRows.js';
 import { buildSessionRows } from './office/sessionRows.js';
 import { getPetCount } from './office/sprites/petSpriteData.js';
 import { EditTool, type OfficeLayout, TILE_SIZE } from './office/types.js';
+import { tokenLines } from './office/usageFigures.js';
 import { isBrowserRuntime, isE2E } from './runtime.js';
 import { installTestHooks } from './testHooks.js';
 import { transport } from './transport/index.js';
@@ -534,6 +537,8 @@ function App() {
   );
   const closeCharacterMenu = useCallback(() => setCharacterMenu(null), []);
   const characterMenuRow = characterMenu?.row;
+  // mptl fork: the menu's token figures (tokened office only).
+  const characterMenuTokens = useTokenUsage(characterMenu?.id ?? null, officeReadOnly);
 
   const officeState = getOfficeState();
 
@@ -825,13 +830,16 @@ function App() {
           terminalUnavailableReason={terminalUnavailableReason}
           onOpenSessions={() => setIsSessionsOpen(true)}
           quotaSlot={
-            <QuotaPanel
-              quota={quota}
-              readOnly={officeReadOnly}
-              onSetClaudeReader={(enabled) =>
-                transport.send({ type: 'setClaudeQuotaReader', enabled })
-              }
-            />
+            <>
+              <QuotaPanel
+                quota={quota}
+                readOnly={officeReadOnly}
+                onSetClaudeReader={(enabled) =>
+                  transport.send({ type: 'setClaudeQuotaReader', enabled })
+                }
+              />
+              <MachineRamPanel />
+            </>
           }
           versionSlot={
             <VersionBadge version={extensionVersion} sha={buildSha} buildTime={buildTime} />
@@ -1019,6 +1027,7 @@ function App() {
           x={characterMenu.x}
           y={characterMenu.y}
           readOnly={officeReadOnly}
+          tokens={officeReadOnly ? null : tokenLines(characterMenuTokens)}
           onArchive={requestArchive}
           onOpenSessions={() => setIsSessionsOpen(true)}
           onClose={closeCharacterMenu}

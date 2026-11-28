@@ -12,6 +12,7 @@ import {
   widenContextWindow,
 } from '../src/contextUsage.js';
 import { claudeProvider, contextWindowForModel } from '../src/providers/hook/claude/claude.js';
+import { tokenTallyFor, tokenUsageSummary } from '../src/tokenUsage.js';
 import type { AgentState } from '../src/types.js';
 
 function createTestAgent(overrides: Partial<AgentState> = {}): AgentState {
@@ -334,5 +335,53 @@ describe('seedContextUsage', () => {
 
     expect(agent.contextTokens).toBe(12_345);
     expect(messages).toHaveLength(0);
+  });
+});
+
+describe('token totals beside the gauge (mptl fork)', () => {
+  let tmpDir: string;
+  let agents: AgentStateStore;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-tokens-'));
+    agents = new AgentStateStore();
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function withId(
+    id: string,
+    opts: Parameters<typeof assistantRecord>[0],
+  ): Record<string, unknown> {
+    const r = assistantRecord(opts);
+    (r.message as Record<string, unknown>).id = id;
+    return r;
+  }
+
+  it('every streamed record also feeds the running totals, a compaction included', () => {
+    const agent = createTestAgent();
+    agents.set(1, agent);
+    updateContextUsage(1, agent, agents, withId('m1', { cacheRead: 1_000, output: 50 }), null);
+    updateContextUsage(1, agent, agents, { type: 'system', subtype: 'compact_boundary' }, null);
+    const s = tokenUsageSummary(tokenTallyFor(agent));
+    expect(s.cacheReadTokens).toBe(1_000);
+    expect(s.outputTokens).toBe(50);
+    expect(s.compactions).toBe(1);
+  });
+
+  it('seeding reads the history before the live offset, so the totals cover the whole session', async () => {
+    const file = path.join(tmpDir, 'mid.jsonl');
+    const lines = [withId('m1', { cacheRead: 1_000, output: 30 }), withId('m2', { output: 20 })]
+      .map((r) => JSON.stringify(r) + '\n')
+      .join('');
+    fs.writeFileSync(file, lines);
+    const agent = createTestAgent({ jsonlFile: file, fileOffset: Buffer.byteLength(lines) });
+    agents.set(1, agent);
+    await seedContextUsage(1, agents);
+    const s = tokenUsageSummary(tokenTallyFor(agent));
+    expect(s.history).toBe('complete');
+    expect(s.outputTokens).toBe(50);
   });
 });

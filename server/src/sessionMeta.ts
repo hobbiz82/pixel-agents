@@ -17,7 +17,9 @@ import type { AgentStateStore } from './agentStateStore.js';
 import type { ArchivedRef, ArchiveHide } from './archiveHide.js';
 import { type CodexSession, readCodexSessions } from './codexSessions.js';
 import type { LiveSession } from './fileWatcher.js';
+import { type MachineRamBoard, machineRamBoard, type SessionRoot } from './machineRam.js';
 import { defaultArchiveIO, foldArchiveLog } from './sessionArchive.js';
+import { parsePsRows } from './sessionInspect.js';
 import { projectOfCwd } from './sessionProject.js';
 import type { SessionMeta, SessionOrigin } from './types.js';
 
@@ -62,12 +64,16 @@ export function parseSessionRecord(raw: unknown): SessionRecord | null {
   return rec;
 }
 
-/** `ps -axo pid=,ppid=,rss=` → pid → RSS of the process and all descendants, in bytes. */
+/**
+ * `ps -axo pid=,ppid=,rss=[,lstart=,args=]` → pid → RSS of the process and all
+ * descendants, in bytes. The longer form (start + command) feeds the machine RAM
+ * figure (machineRam.ts) from the same snapshot; only the first three columns count here.
+ */
 export function parsePsTree(out: string): Map<number, number> {
   const own = new Map<number, number>();
   const children = new Map<number, number[]>();
   for (const line of out.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+.*)?$/.exec(line);
     if (!m) continue;
     const pid = Number(m[1]);
     const ppid = Number(m[2]);
@@ -245,7 +251,30 @@ export class SessionMetaPoller {
     private readonly store: AgentStateStore,
     private readonly io: SessionMetaIO = defaultIO(),
     private readonly projectsRoot = path.join(os.homedir(), '.claude', 'projects'),
+    private readonly ramBoard: MachineRamBoard = machineRamBoard,
   ) {}
+
+  /** mptl fork: this tick's `ps` for the machine RAM panel; no second `ps` runs for it. */
+  private noteMachineRam(psOut: string, metas: Map<string, SessionMeta>): void {
+    const agentOf = new Map<string, number>();
+    for (const [id, agent] of this.store) {
+      if (agent.leadAgentId === undefined && !agentOf.has(agent.sessionId)) {
+        agentOf.set(agent.sessionId, id);
+      }
+    }
+    const sessions: SessionRoot[] = [];
+    for (const [sessionId, meta] of metas) {
+      if (meta.provider !== 'claude' || meta.pid === undefined) continue;
+      const root: SessionRoot = {
+        pid: meta.pid,
+        name: meta.name || meta.project || `pid ${meta.pid}`,
+      };
+      const agentId = agentOf.get(sessionId);
+      if (agentId !== undefined) root.agentId = agentId;
+      sessions.push(root);
+    }
+    this.ramBoard.note({ rows: parsePsRows(psOut), sessions, at: Date.now() });
+  }
 
   setArchiveHide(h: ArchiveHide): void {
     this.hide = h;
@@ -423,6 +452,7 @@ export class SessionMetaPoller {
         }
       }
       const aliveIds = new Set(metas.keys());
+      this.noteMachineRam(psOut, metas);
       for (const c of codex) {
         metas.set(c.sessionId, codexMeta(c));
         live.push({ file: c.file, cwd: c.cwd, sessionId: c.sessionId, provider: 'codex' });
@@ -478,10 +508,13 @@ export function defaultIO(
     },
     readPs: () =>
       new Promise((resolve, reject) => {
+        // Start time + command too, for the machine RAM split by kind (machineRam.ts);
+        // the command is only classified on the server and never sent. UTC + C
+        // locale: the same reading sessionInspect.parsePsRows expects.
         execFile(
           'ps',
-          ['-axo', 'pid=,ppid=,rss='],
-          { maxBuffer: 8 * 1024 * 1024 },
+          ['-axo', 'pid=,ppid=,rss=,lstart=,args='],
+          { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } },
           (err, stdout) => (err ? reject(err) : resolve(stdout)),
         );
       }),

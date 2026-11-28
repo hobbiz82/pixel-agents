@@ -4,6 +4,7 @@ import { resendAgentActivity } from '../src/agentActivityResend.js';
 import { createAgentState } from '../src/agentState.js';
 import { AgentStateStore } from '../src/agentStateStore.js';
 import type { CodexSession } from '../src/codexSessions.js';
+import { MachineRamBoard } from '../src/machineRam.js';
 import {
   buildSessionMetas,
   codexMeta,
@@ -138,6 +139,16 @@ describe('parsePsTree', () => {
     expect(rss.get(100)).toBe((1000 + 500 + 250) * KB);
     expect(rss.get(200)).toBe((500 + 250) * KB);
     expect(rss.get(400)).toBe(10 * KB);
+  });
+
+  it('reads the longer snapshot that also carries start time and command (mptl: machine RAM)', () => {
+    const out = [
+      '  100     1  1000 Fri Nov 28 08:00:00 2026 /Users/x/.local/bin/claude --resume',
+      '  200   100   500 Fri Nov 28 08:01:00 2026 node /x/mcp-server-supabase/dist/index.js',
+    ].join('\n');
+    const rss = parsePsTree(out);
+    expect(rss.get(100)).toBe((1000 + 500) * KB);
+    expect(rss.get(200)).toBe(500 * KB);
   });
 
   it('ignores junk lines and survives a process that names itself as parent', () => {
@@ -278,6 +289,38 @@ describe('SessionMetaPoller', () => {
     await poller.tick();
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({ status: 'busy', statusSince: 9 });
+  });
+
+  it("hands each tick's snapshot to the machine RAM board, sessions named as the office names them", async () => {
+    const store = new AgentStateStore();
+    store.set(1, agent(1, 's1'));
+    const board = new MachineRamBoard(async () => ({ totalBytes: 64 * 1024 * KB }));
+    const poller = new SessionMetaPoller(
+      store,
+      {
+        readRecords: async () => [
+          { pid: 10, sessionId: 's1', name: 'Kho', status: 'idle', cwd: '/Users/x/kho' },
+          { pid: 20, sessionId: 'no-character', status: 'idle', cwd: '/Users/x/acc' },
+        ],
+        readPs: async () =>
+          [
+            '10 1 2048 Fri Nov 28 08:00:00 2026 claude',
+            '11 10 1024 Fri Nov 28 08:00:01 2026 node /x/chrome-devtools-mcp/index.js',
+            '20 1 512 Fri Nov 28 08:00:00 2026 claude',
+          ].join('\n'),
+      },
+      undefined,
+      board,
+    );
+    await poller.tick();
+    const s = await board.summary();
+    expect(s?.sessionCount).toBe(2);
+    expect(s?.sessionsBytes).toBe((2048 + 1024 + 512) * KB);
+    expect(s?.top).toEqual([
+      { name: 'Kho', bytes: 3072 * KB, agentId: 1 },
+      { name: 'acc', bytes: 512 * KB },
+    ]);
+    expect(s?.breakdown.find((b) => b.kind === 'chromeDevtools')?.bytes).toBe(1024 * KB);
   });
 
   it('a failing ps or unreadable session folder leaves agents untouched', async () => {

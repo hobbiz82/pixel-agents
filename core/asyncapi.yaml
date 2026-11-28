@@ -114,6 +114,9 @@ components:
         - $ref: '#/components/schemas/PermissionRequests'
         - $ref: '#/components/schemas/PermissionDecisionResult'
         - $ref: '#/components/schemas/AssistSettings'
+        # Machine RAM + token use per session (mptl fork)
+        - $ref: '#/components/schemas/MachineRam'
+        - $ref: '#/components/schemas/AgentTokenUsage'
         # Layout
         - $ref: '#/components/schemas/LayoutLoaded'
         # Assets
@@ -181,6 +184,8 @@ components:
         - $ref: '#/components/schemas/DecidePermission'
         - $ref: '#/components/schemas/SetAssistSettings'
         - $ref: '#/components/schemas/PageVisibility'
+        - $ref: '#/components/schemas/RequestMachineRam'
+        - $ref: '#/components/schemas/RequestTokenUsage'
       discriminator: type
 
     # ── mptl fork (Đ3): quota · approvals · notifications ─────────
@@ -2065,3 +2070,120 @@ components:
           type: string
         frame:
           type: integer
+
+    # ── mptl fork: machine RAM + token use per session ─────────
+
+    RequestMachineRam:
+      description: mptl fork. Ask for the RAM of all sessions together against the Mac (read-only, tokened offices only).
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: requestMachineRam
+
+    MachineRam:
+      description: |
+        mptl fork. Reply to requestMachineRam, to the asking client only. Built
+        from the session poller's last `ps` (no extra `ps`); kinds as in the
+        session RAM panel. usedBytes = Activity Monitor's "Memory Used" (vm_stat),
+        freeBytes = never-used pages; either is absent when it could not be read.
+        ok = false before the poller's first snapshot.
+      type: object
+      additionalProperties: false
+      required: [type, ok]
+      properties:
+        type:
+          const: machineRam
+        ok:
+          type: boolean
+        totalBytes:
+          type: integer
+        usedBytes:
+          type: integer
+        freeBytes:
+          type: integer
+        sessionsBytes:
+          type: integer
+        sessionCount:
+          type: integer
+        breakdown:
+          description: RAM of every session tree together by process kind, largest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessKindTotal'
+        top:
+          description: The heaviest sessions, largest first (at most 5).
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRamSession'
+        measuredAt:
+          description: When the `ps` behind these figures ran (ms since epoch).
+          type: integer
+
+    MachineRamSession:
+      description: mptl fork. One session's whole process tree in the machine RAM panel.
+      type: object
+      additionalProperties: false
+      required: [name, bytes]
+      properties:
+        name:
+          type: string
+        bytes:
+          type: integer
+        agentId:
+          type: integer
+
+    RequestTokenUsage:
+      description: mptl fork. Ask for one agent's running token use (read-only, tokened offices only).
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          const: requestTokenUsage
+        id:
+          type: integer
+
+    AgentTokenUsage:
+      description: |
+        mptl fork. Reply to requestTokenUsage, to the asking client only: the
+        session's token totals read from its transcript's usage (each message
+        once). ok = false when the session's transcript does not record usage
+        this way (Codex). cacheHitRate (0..1) and tokensPerSecond (the newest
+        message) are absent when the transcript does not say. history: whether
+        the transcript before watching began has been read (reading, complete,
+        failed — totals then count only from when watching began).
+      type: object
+      additionalProperties: false
+      required: [type, id, ok]
+      properties:
+        type:
+          const: agentTokenUsage
+        id:
+          type: integer
+        ok:
+          type: boolean
+        inputTokens:
+          type: integer
+        cacheReadTokens:
+          type: integer
+        cacheWriteTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        turns:
+          type: integer
+        compactions:
+          type: integer
+        cacheHitRate:
+          type: number
+        tokensPerSecond:
+          type: number
+        history:
+          $ref: '#/components/schemas/TokenHistory'
+
+    TokenHistory:
+      description: mptl fork. Whether a session's transcript before watching began has been read into its token totals.
+      type: string
+      enum: [reading, complete, failed]

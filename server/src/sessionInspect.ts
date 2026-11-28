@@ -370,7 +370,7 @@ interface TreeEntry {
  * kind of a Playwright / dev-server parent, and a generic wrapper (`npm run dev`,
  * `zsh -c …`) the kind of the first Playwright / dev-server process under it.
  */
-function sessionTree(pid: number, rows: Map<number, PsRow>): TreeEntry[] {
+export function sessionTree(pid: number, rows: Map<number, PsRow>): TreeEntry[] {
   const kids = children(rows);
   const out: TreeEntry[] = [];
   const index = new Map<number, number>();
@@ -420,7 +420,7 @@ const KIND_ORDER: ProcessKind[] = [
   'other',
 ];
 
-function breakdownOf(entries: { kind: ProcessKind; rss?: number }[]): KindTotal[] {
+export function breakdownOf(entries: { kind: ProcessKind; rss?: number }[]): KindTotal[] {
   const by = new Map<ProcessKind, KindTotal>();
   for (const e of entries) {
     const t = by.get(e.kind) ?? { kind: e.kind, bytes: 0, count: 0 };

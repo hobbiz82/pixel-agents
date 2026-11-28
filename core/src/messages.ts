@@ -36,6 +36,8 @@ export type ServerMessage =
   | PermissionRequests
   | PermissionDecisionResult
   | AssistSettings
+  | MachineRam
+  | AgentTokenUsage
   | LayoutLoaded
   | FurnitureAssetsLoaded
   | CharacterSpritesLoaded
@@ -95,7 +97,9 @@ export type ClientMessage =
   | SetClaudeQuotaReader
   | DecidePermission
   | SetAssistSettings
-  | PageVisibility;
+  | PageVisibility
+  | RequestMachineRam
+  | RequestTokenUsage;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -397,6 +401,42 @@ export interface AssistSettings {
   notifyMac: boolean;
   holdSeconds: number;
 }
+
+export interface MachineRam {
+  type: 'machineRam';
+  ok: boolean;
+  totalBytes?: number;
+  usedBytes?: number;
+  freeBytes?: number;
+  sessionsBytes?: number;
+  sessionCount?: number;
+  breakdown?: ProcessKindTotal[];
+  top?: MachineRamSession[];
+  measuredAt?: number;
+}
+
+export interface MachineRamSession {
+  name: string;
+  bytes: number;
+  agentId?: number;
+}
+
+export interface AgentTokenUsage {
+  type: 'agentTokenUsage';
+  id: number;
+  ok: boolean;
+  inputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  outputTokens?: number;
+  turns?: number;
+  compactions?: number;
+  cacheHitRate?: number;
+  tokensPerSecond?: number;
+  history?: TokenHistory;
+}
+
+export type TokenHistory = 'reading' | 'complete' | 'failed';
 
 export interface LayoutLoaded {
   type: 'layoutLoaded';
@@ -719,10 +759,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_362[];
+  stop?: AnonymousSchema_386[];
 }
 
-export interface AnonymousSchema_362 {
+export interface AnonymousSchema_386 {
   pid: number;
   start: string;
 }
@@ -771,4 +811,13 @@ export interface SetAssistSettings {
 export interface PageVisibility {
   type: 'pageVisibility';
   visible: boolean;
+}
+
+export interface RequestMachineRam {
+  type: 'requestMachineRam';
+}
+
+export interface RequestTokenUsage {
+  type: 'requestTokenUsage';
+  id: number;
 }

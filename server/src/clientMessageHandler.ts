@@ -25,6 +25,7 @@ import {
 import { collectDirectorySuggestions } from './directorySuggestions.js';
 import { hostDirectory } from './hostDirectory.js';
 import { readLayoutFromFile, writeLayoutToFile } from './layoutPersistence.js';
+import { type MachineRamBoard, machineRamReply } from './machineRam.js';
 import type { ConsentEffects } from './providers/hook/consentExecutor.js';
 import { applyConsentChoice } from './providers/hook/consentExecutor.js';
 import { hooksConsentRequest } from './providers/hook/consentGate.js';
@@ -49,6 +50,7 @@ import {
 import { defaultTrashIO, MAX_TRASH, trashArchived, type TrashIO } from './sessionTrash.js';
 import type { PtySessionManager } from './terminal/ptySessionManager.js';
 import { launchStandaloneAgent } from './terminal/standaloneAgentLauncher.js';
+import { tokenUsageReply } from './tokenUsage.js';
 
 type WsSend = (message: Record<string, unknown>) => void;
 
@@ -111,6 +113,8 @@ export interface ClientMessageContext {
   assistClient?: AssistClient;
   /** Install/remove our Claude status line writer (mptl fork, Đ3). */
   onSetClaudeQuotaReader?: (enabled: boolean) => Promise<void> | void;
+  /** Machine RAM figures (mptl fork); default = the running server's board. */
+  machineRam?: MachineRamBoard;
 }
 
 // ── Setting key constants (mirror adapters/vscode/constants.ts) ──
@@ -231,6 +235,15 @@ export function handleClientMessage(
 
     case 'deleteArchived':
       handleDeleteArchived(msg, send, ctx);
+      break;
+
+    // ── mptl fork: machine RAM + token use per session (read-only figures) ──
+    case 'requestMachineRam':
+      void machineRamReply(ctx.machineRam).then(send);
+      break;
+
+    case 'requestTokenUsage':
+      send(tokenUsageReply(msg.id as number, ctx.store.get(msg.id as number)));
       break;
 
     // ── mptl fork (Đ3): quota · approvals · notifications ──
