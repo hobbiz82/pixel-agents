@@ -707,3 +707,17 @@ export const CARTOON_PET_CAT = '#5a5a6e';
 export const CARTOON_PET_CAT_LIGHT = '#8a8aa0';
 export const CARTOON_PET_BODY_W = 10;
 export const CARTOON_PET_BODY_H = 6;
+
+// ── Session footprint (mptl fork) ───────────────────────────
+/** Times in the footprint are shown in the business time zone. */
+export const FOOTPRINT_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+/** Items shown per footprint list before "… và N mục nữa". */
+export const FOOTPRINT_LIST_SHOWN = 30;
+/** Mirrors the server's FOOTPRINT_MAX_BYTES (in MiB), for the "read capped" note. */
+export const FOOTPRINT_MAX_MB = 256;
+
+// ── mptl fork: ended sessions tab of the Phiên table ──
+/** Rows the "Đã kết thúc" tab draws at once; filter or sort to reach the rest. */
+export const PAST_ROWS_SHOWN = 200;
+/** Most ended sessions one Bỏ vào Thùng rác sends (the server's MAX_TRASH). */
+export const PAST_TRASH_MAX = 50;

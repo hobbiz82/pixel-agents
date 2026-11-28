@@ -108,6 +108,8 @@ components:
         - $ref: '#/components/schemas/SessionRestoreResult'
         - $ref: '#/components/schemas/SessionInspection'
         - $ref: '#/components/schemas/SessionProcessStopped'
+        - $ref: '#/components/schemas/SessionFootprint'
+        - $ref: '#/components/schemas/FootprintPathRevealed'
         - $ref: '#/components/schemas/ArchivedDeleteResult'
         # Quota · approvals · notifications (mptl fork, Đ3)
         - $ref: '#/components/schemas/QuotaStatus'
@@ -144,6 +146,9 @@ components:
         - $ref: '#/components/schemas/TerminalSessionClosed'
         # Diagnostics
         - $ref: '#/components/schemas/AgentDiagnostics'
+        # mptl fork: ended sessions
+        - $ref: '#/components/schemas/PastSessions'
+        - $ref: '#/components/schemas/PastSessionsTrashed'
       discriminator: type
 
     ClientMessage:
@@ -179,6 +184,8 @@ components:
         - $ref: '#/components/schemas/RestoreSession'
         - $ref: '#/components/schemas/InspectSession'
         - $ref: '#/components/schemas/StopSessionProcess'
+        - $ref: '#/components/schemas/InspectFootprint'
+        - $ref: '#/components/schemas/RevealFootprintPath'
         - $ref: '#/components/schemas/DeleteArchived'
         - $ref: '#/components/schemas/SetClaudeQuotaReader'
         - $ref: '#/components/schemas/DecidePermission'
@@ -186,6 +193,9 @@ components:
         - $ref: '#/components/schemas/PageVisibility'
         - $ref: '#/components/schemas/RequestMachineRam'
         - $ref: '#/components/schemas/RequestTokenUsage'
+        # mptl fork: ended sessions
+        - $ref: '#/components/schemas/RequestPastSessions'
+        - $ref: '#/components/schemas/TrashPastSessions'
       discriminator: type
 
     # ── mptl fork (Đ3): quota · approvals · notifications ─────────
@@ -746,6 +756,96 @@ components:
           items:
             $ref: '#/components/schemas/ArchivedSessionEntry'
 
+    PastSessions:
+      description: |
+        mptl fork. Ended Claude sessions found in ~/.claude/projects (archived
+        from the page or not), latest activity first, at most 1000; `total`
+        counts all of them. Sent only to the tokened connection that asked
+        (requestPastSessions): it carries folder paths.
+      type: object
+      additionalProperties: false
+      required: [type, sessions, total]
+      properties:
+        type:
+          const: pastSessions
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PastSessionEntry'
+        total:
+          type: integer
+        failed:
+          description: The scan failed; `sessions` is empty.
+          type: boolean
+
+    PastSessionEntry:
+      description: |
+        mptl fork. One ended Claude session, read from its transcript's head and
+        tail. A field the transcript does not record is absent.
+      type: object
+      additionalProperties: false
+      required:
+        [sessionId, updatedAt, sizeBytes, transcriptBytes, sideBytes, historyBytes, archived]
+      properties:
+        sessionId:
+          type: string
+        title:
+          description: custom-title (anh's /rename), else ai-title.
+          type: string
+        lastPrompt:
+          type: string
+        cwd:
+          description: Folder the session ran in (where claude --resume finds it).
+          type: string
+        project:
+          type: string
+        folder:
+          type: string
+        lastActivity:
+          description: Epoch ms of the last user/assistant line.
+          type: integer
+        updatedAt:
+          description: Epoch ms the transcript was last written.
+          type: integer
+        sizeBytes:
+          description: What a clean-up frees (transcript + side folder + file history).
+          type: integer
+        transcriptBytes:
+          type: integer
+        sideBytes:
+          type: integer
+        historyBytes:
+          type: integer
+        archived:
+          description: In the page's archive log.
+          type: boolean
+        inClaudeApp:
+          description: The Claude app lists it; absent = its list could not be read.
+          type: boolean
+
+    PastSessionsTrashed:
+      description: |
+        mptl fork. Reply to trashPastSessions, to the asking client only: how
+        many ended sessions had their history moved to the macOS Trash, how
+        many files/folders moved, and refusals by reason (unknown, live,
+        in_app, failed).
+      type: object
+      additionalProperties: false
+      required: [type, total, ok, items, refused]
+      properties:
+        type:
+          const: pastSessionsTrashed
+        total:
+          type: integer
+        ok:
+          type: integer
+        items:
+          type: integer
+        refused:
+          type: object
+          additionalProperties:
+            type: integer
+
     ArchivedSessionEntry:
       description: mptl fork. One archived session.
       type: object
@@ -928,6 +1028,150 @@ components:
       description: mptl fork. Outcome of stopSessionProcess.
       type: string
       enum: [stopped, gone, refused, failed]
+
+    SessionFootprint:
+      description: |
+        mptl fork. Reply to inspectFootprint, to the asking client only: what a
+        Claude session made during its life, read from its transcript and its
+        sub-agent transcripts (capped), with a LOCAL check of what still exists
+        (exists null = could not tell). Paths only, never a command line.
+        ok false with reason no_transcript when the transcript is not where the
+        session record says, failed on another error; no reason for a Codex
+        session (footprints are Claude only).
+      type: object
+      additionalProperties: false
+      required: [type, id, ok]
+      properties:
+        type:
+          const: sessionFootprint
+        id:
+          type: integer
+        ok:
+          type: boolean
+        reason:
+          type: string
+        transcript:
+          description: Transcript path.
+          type: string
+        firstAt:
+          description: Time of the first record (ISO).
+          type: string
+        lastAt:
+          description: Time of the last record (ISO).
+          type: string
+        folders:
+          description: Every distinct folder (cwd) the session worked in.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        worktrees:
+          description: Worktrees it added (git worktree add) or ran in (.claude/worktrees/<name>).
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintBranch'
+        commits:
+          $ref: '#/components/schemas/FootprintTally'
+        pushes:
+          $ref: '#/components/schemas/FootprintTally'
+        prs:
+          description: PRs it opened (gh pr create); url null when the result holds no link.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPr'
+        written:
+          description: Files written with the Write tool.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        edits:
+          description: Successful Edit / MultiEdit / NotebookEdit calls.
+          type: integer
+        editedFiles:
+          description: Distinct files those edits touched.
+          type: integer
+        subagentFiles:
+          description: Sub-agent transcripts read.
+          type: integer
+        truncated:
+          description: The read stopped at the byte cap; counts are a floor.
+          type: boolean
+        capped:
+          description: A list reached its length cap; there were more.
+          type: boolean
+
+    FootprintPlace:
+      description: mptl fork. A folder or file a session made or used, and whether it is still on disk.
+      type: object
+      additionalProperties: false
+      required: [path, exists]
+      properties:
+        path:
+          type: string
+        exists:
+          type: [boolean, 'null']
+
+    FootprintBranch:
+      description: mptl fork. A git branch a session worked on or made, and whether a local repo still has it.
+      type: object
+      additionalProperties: false
+      required: [name, made, exists]
+      properties:
+        name:
+          type: string
+        made:
+          description: Created by this session (switch -c, checkout -b, worktree add -b).
+          type: boolean
+        exists:
+          type: [boolean, 'null']
+
+    FootprintPr:
+      description: mptl fork. A PR a session opened; url null when its result holds no link.
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: [string, 'null']
+
+    FootprintTally:
+      description: mptl fork. Commands by outcome; a chained command counts as a whole.
+      type: object
+      additionalProperties: false
+      required: [ok, failed, unknown]
+      properties:
+        ok:
+          type: integer
+        failed:
+          type: integer
+        unknown:
+          description: No result was recorded (the session stopped mid-command).
+          type: integer
+
+    FootprintPathRevealed:
+      description: |
+        mptl fork. Reply to revealFootprintPath, to the asking client only.
+        reason: not_allowed (the footprint never listed this path, or not a
+        Claude session), not_read (no footprint of this transcript read since
+        the server started), gone (no longer on disk), unsupported (server not
+        on macOS), failed.
+      type: object
+      additionalProperties: false
+      required: [type, id, path, ok]
+      properties:
+        type:
+          const: footprintPathRevealed
+        id:
+          type: integer
+        path:
+          type: string
+        ok:
+          type: boolean
+        reason:
+          type: string
 
     ArchivedDeleteResult:
       description: |
@@ -1895,6 +2139,62 @@ components:
           type: integer
         start:
           type: string
+
+    InspectFootprint:
+      description: |
+        mptl fork. Ask what one Claude agent's session made during its life
+        (read-only, on demand: the panel or the Lưu trữ confirm opening).
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          const: inspectFootprint
+        id:
+          type: integer
+
+    RevealFootprintPath:
+      description: |
+        mptl fork. Select one path of a session footprint (a folder, worktree
+        or written file) in Finder on the server's Mac. Only a path the last
+        footprint of that agent listed is shown; nothing is opened or moved.
+      type: object
+      additionalProperties: false
+      required: [type, id, path]
+      properties:
+        type:
+          const: revealFootprintPath
+        id:
+          type: integer
+        path:
+          type: string
+
+    RequestPastSessions:
+      description: |
+        mptl fork. Ask for the ended Claude sessions (read-only). Privileged:
+        the answer carries folder paths.
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: requestPastSessions
+
+    TrashPastSessions:
+      description: |
+        mptl fork. Move these ENDED Claude sessions' history to the macOS Trash
+        (after anh typed the count). Re-checked on the server: ended, not
+        listed by the Claude app, not running again. At most 50 ids.
+      type: object
+      additionalProperties: false
+      required: [type, sessionIds]
+      properties:
+        type:
+          const: trashPastSessions
+        sessionIds:
+          type: array
+          items:
+            type: string
 
     DeleteArchived:
       description: |

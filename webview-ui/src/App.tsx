@@ -36,7 +36,7 @@ import { useIntroTour } from './hooks/useIntroTour.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { useKeyboardViewport } from './hooks/useKeyboardViewport.js';
 import { browserStorage, useProjectOffice } from './hooks/useProjectOffice.js';
-import { useSessionResources } from './hooks/useSessionResources.js';
+import { useSessionFootprints, useSessionResources } from './hooks/useSessionResources.js';
 import { useTerminalDrawer } from './hooks/useTerminalDrawer.js';
 import { useTokenUsage } from './hooks/useUsageFigures.js';
 import { MobileShell } from './mobile/MobileShell.js';
@@ -217,11 +217,13 @@ function App() {
   );
 
   // mptl fork: the selected Claude session's RAM panel (tokened office only).
+  const footprints = useSessionFootprints();
   const sessionResources = useSessionResources({
     focusedAgentId,
     readOnly: officeReadOnly,
     getOfficeState,
     inspections,
+    footprints,
     processStop,
   });
 
@@ -466,7 +468,10 @@ function App() {
   // Opening the confirm asks the server what each session leaves behind.
   const setArchivePlan = useCallback((plan: BulkPlan | null) => {
     setArchivePlanState(plan);
-    for (const t of plan?.targets ?? []) transport.send({ type: 'inspectSession', id: t.id });
+    for (const t of plan?.targets ?? []) {
+      transport.send({ type: 'inspectSession', id: t.id });
+      if (t.provider === 'claude') transport.send({ type: 'inspectFootprint', id: t.id });
+    }
   }, []);
   const requestArchive = useCallback(
     (agentId: number) => {
@@ -1036,6 +1041,7 @@ function App() {
       <ArchiveConfirmModal
         plan={archivePlan}
         inspections={inspections}
+        footprints={footprints}
         onCancel={() => setArchivePlan(null)}
         onConfirm={confirmArchive}
       />
@@ -1045,9 +1051,10 @@ function App() {
           name={sessionResources.name}
           status={sessionResources.status}
           inspection={sessionResources.inspection}
+          footprint={sessionResources.footprint}
           notice={sessionResources.notice}
           stopping={sessionResources.stopping}
-          onRefresh={sessionResources.refresh}
+          onRefresh={sessionResources.refreshAll}
           onStop={sessionResources.stop}
           onClose={sessionResources.close}
         />

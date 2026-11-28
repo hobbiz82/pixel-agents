@@ -102,6 +102,13 @@ describe('restoreHint', () => {
     });
   });
 
+  it('Claude with a known folder: the same command as the ended tab, cd first', () => {
+    expect(
+      restoreHint({ sessionId: 'abc-1', provider: 'claude', archivedAt: 1, cwd: '/w/repo' })
+        .command,
+    ).toBe("cd '/w/repo' && claude --resume abc-1");
+  });
+
   it('Codex: no command, Khôi phục does it', () => {
     expect(restoreHint({ sessionId: 'c', provider: 'codex', archivedAt: 1 }).command).toBeNull();
   });
@@ -119,6 +126,12 @@ describe('parseArchivedSessions', () => {
       ]),
     ).toEqual([{ sessionId: 'a', provider: 'claude', archivedAt: 2, name: 'N', folder: 'f' }]);
     expect(parseArchivedSessions(undefined)).toEqual([]);
+  });
+
+  it('keeps the folder path, for the resume command', () => {
+    expect(
+      parseArchivedSessions([{ sessionId: 'a', provider: 'claude', archivedAt: 2, cwd: '/w' }]),
+    ).toEqual([{ sessionId: 'a', provider: 'claude', archivedAt: 2, cwd: '/w' }]);
   });
 });
 
