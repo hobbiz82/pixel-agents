@@ -578,3 +578,5 @@ export const KEYBOARD_MIN_HEIGHT_PX = 150;
 // ── mptl fork: ended sessions tab of the Phiên table ──
 /** Rows the "Đã kết thúc" tab draws at once; filter or sort to reach the rest. */
 export const PAST_ROWS_SHOWN = 200;
+/** Most ended sessions one Bỏ vào Thùng rác sends (the server's MAX_TRASH). */
+export const PAST_TRASH_MAX = 50;

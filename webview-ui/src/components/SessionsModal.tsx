@@ -22,7 +22,7 @@ import { browserStorage, loadLastQuery, saveLastQuery } from '../office/sessionT
 import { writeClipboardText } from '../terminal/clipboard.js';
 import { MultiPick } from './MultiPick.js';
 import { PastSessionsTable } from './PastSessionsTable.js';
-import { PresetBar, SortHead } from './SessionPresetBar.js';
+import { PickBox, PresetBar, SortHead } from './SessionPresetBar.js';
 import { Button } from './ui/Button.js';
 import { Modal } from './ui/Modal.js';
 
@@ -451,37 +451,6 @@ function RoomTitle({
       className="px-4 py-1 bg-btn-bg border-2 border-border text-text text-sm outline-none w-[200px]"
       data-testid="room-rename-input"
     />
-  );
-}
-
-function PickBox({
-  on,
-  some = false,
-  label,
-  onToggle,
-  testId,
-}: {
-  on: boolean;
-  some?: boolean;
-  label: string;
-  onToggle: () => void;
-  testId?: string;
-}) {
-  return (
-    <button
-      role="checkbox"
-      aria-checked={on ? true : some ? 'mixed' : false}
-      aria-label={label}
-      title={label}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle();
-      }}
-      className={`w-14 h-14 border-2 border-white/50 p-0 cursor-pointer flex items-center justify-center text-2xs leading-none text-white ${on ? 'bg-accent' : 'bg-transparent'}`}
-      data-testid={testId}
-    >
-      {on ? 'x' : some ? '–' : ''}
-    </button>
   );
 }
 

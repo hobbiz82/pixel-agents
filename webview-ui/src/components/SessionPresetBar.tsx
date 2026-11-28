@@ -142,3 +142,35 @@ export function PresetBar({
     </div>
   );
 }
+
+/** A pixel checkbox for picking rows (`some` = part of a group is picked). */
+export function PickBox({
+  on,
+  some = false,
+  label,
+  onToggle,
+  testId,
+}: {
+  on: boolean;
+  some?: boolean;
+  label: string;
+  onToggle: () => void;
+  testId?: string;
+}) {
+  return (
+    <button
+      role="checkbox"
+      aria-checked={on ? true : some ? 'mixed' : false}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={`w-14 h-14 border-2 border-white/50 p-0 cursor-pointer flex items-center justify-center text-2xs leading-none text-white ${on ? 'bg-accent' : 'bg-transparent'}`}
+      data-testid={testId}
+    >
+      {on ? 'x' : some ? '–' : ''}
+    </button>
+  );
+}

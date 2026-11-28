@@ -14,6 +14,8 @@ export interface ArchivedSession {
   provider: ArchiveProvider;
   name?: string;
   folder?: string;
+  /** Folder it ran in (tokened offices only), for the resume command. */
+  cwd?: string;
   archivedAt: number;
 }
 
@@ -75,7 +77,7 @@ export function restoreHint(s: ArchivedSession): { text: string; command: string
   return s.provider === 'claude'
     ? {
         text: 'Mở lại trong app Claude, hoặc chạy lệnh:',
-        command: resumeCommand(s.sessionId),
+        command: resumeCommand(s.sessionId, s.cwd),
       }
     : { text: 'Bấm Khôi phục để đưa luồng về Codex.', command: null };
 }
@@ -96,6 +98,7 @@ export function parseArchivedSessions(raw: unknown): ArchivedSession[] {
     };
     if (typeof r.name === 'string') s.name = r.name;
     if (typeof r.folder === 'string') s.folder = r.folder;
+    if (typeof r.cwd === 'string' && r.cwd) s.cwd = r.cwd;
     out.push(s);
   }
   return out;

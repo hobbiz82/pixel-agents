@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { parsePastSessions, type PastSession } from '../office/pastSessions.js';
+import {
+  parsePastSessions,
+  type PastSession,
+  pastTrashResultText,
+} from '../office/pastSessions.js';
 import { transport } from '../transport/index.js';
 
 export interface PastSessionsView {
@@ -11,6 +15,12 @@ export interface PastSessionsView {
   loading: boolean;
   failed: boolean;
   refresh: () => void;
+  /** Bỏ vào Thùng rác for these ended sessions (after the typed-count confirm). */
+  trash: (sessionIds: string[]) => void;
+  /** Ids of the clean-up waiting for its answer. */
+  trashing: string[];
+  /** The last clean-up's result, said plainly. */
+  notice: { ok: boolean; text: string } | null;
 }
 
 /**
@@ -24,10 +34,17 @@ export function usePastSessions(enabled: boolean): PastSessionsView {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [trashing, setTrashing] = useState<string[]>([]);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(
     () =>
       transport.onMessage((msg) => {
+        if (msg.type === 'pastSessionsTrashed') {
+          setTrashing([]);
+          setNotice({ ok: msg.ok === msg.total, text: pastTrashResultText(msg) });
+          return;
+        }
         if (msg.type !== 'pastSessions') return;
         setSessions(parsePastSessions(msg.sessions));
         setTotal(typeof msg.total === 'number' ? msg.total : 0);
@@ -47,5 +64,12 @@ export function usePastSessions(enabled: boolean): PastSessionsView {
     refresh();
   }, [refresh]);
 
-  return { sessions, total, loading, failed, refresh };
+  const trash = useCallback((sessionIds: string[]) => {
+    if (sessionIds.length === 0) return;
+    setTrashing(sessionIds);
+    setNotice(null);
+    transport.send({ type: 'trashPastSessions', sessionIds });
+  }, []);
+
+  return { sessions, total, loading, failed, refresh, trash, trashing, notice };
 }

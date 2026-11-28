@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgentStateStore } from '../src/agentStateStore.js';
 import { type ClientMessageContext, handleClientMessage } from '../src/clientMessageHandler.js';
@@ -21,7 +21,17 @@ import {
 import { CONVERSATION_TITLE_SCAN_BYTES } from '../src/providers/hook/claude/constants.js';
 import { conversationTitle } from '../src/providers/hook/claude/conversationTitle.js';
 import type { ArchiveIO, ArchiveLogEvent } from '../src/sessionArchive.js';
+import type { TrashIO } from '../src/sessionTrash.js';
 import type { AgentState } from '../src/types.js';
+
+/** The handler answers asynchronously; wait for the answer, not a fixed time. */
+const until = (ready: () => boolean) =>
+  vi.waitFor(
+    () => {
+      if (!ready()) throw new Error('still waiting');
+    },
+    { timeout: 5000, interval: 10 },
+  );
 
 const ID_A = '11111111-1111-4111-8111-111111111111';
 const ID_B = '22222222-2222-4222-8222-222222222222';
@@ -152,6 +162,7 @@ describe('PastSessionIndex', () => {
   let summaries: Record<string, TranscriptSummary>;
   let reads: string[];
   let io: PastSessionsIO;
+  let appIds: Set<string> | null;
 
   beforeEach(() => {
     files = [
@@ -165,13 +176,58 @@ describe('PastSessionIndex', () => {
       [`/p/-c/${ID_C}.jsonl`]: {},
     };
     reads = [];
+    appIds = new Set([ID_A]);
     io = {
       listTranscripts: async () => files,
       readSummary: async (p) => {
         reads.push(p);
         return summaries[p] ?? {};
       },
+      sideBytes: async (p) => (p === `/p/-a/${ID_A}.jsonl` ? 70 : 0),
+      historyBytes: async (id) => (id === ID_A ? 30 : id === ID_B ? 5 : 0),
+      claudeAppIds: async () => appIds,
     };
+  });
+
+  it('size is what a clean-up frees: transcript, side folder and file history', async () => {
+    const out = await new PastSessionIndex(io).list({ liveIds: new Set(), archivedIds: new Set() });
+    expect(out.sessions[0]).toEqual(
+      expect.objectContaining({
+        sizeBytes: 1100,
+        transcriptBytes: 1000,
+        sideBytes: 70,
+        historyBytes: 30,
+      }),
+    );
+  });
+
+  it('marks whether the Claude app lists the session; unreadable list = not known', async () => {
+    const index = new PastSessionIndex(io);
+    let out = await index.list({ liveIds: new Set(), archivedIds: new Set() });
+    const inApp = (id: string) => out.sessions.find((x) => x.sessionId === id)?.inClaudeApp;
+    expect(inApp(ID_A)).toBe(true);
+    expect(inApp(ID_B)).toBe(false);
+    appIds = null;
+    out = await index.list({ liveIds: new Set(), archivedIds: new Set() });
+    expect(inApp(ID_A)).toBeUndefined();
+    expect(inApp(ID_B)).toBeUndefined();
+  });
+
+  it('file history is counted once for a session filed twice', async () => {
+    files.push({ path: `/p/-z/${ID_B}.jsonl`, size: 300, mtimeMs: 4_000 });
+    const out = await new PastSessionIndex(io).list({ liveIds: new Set(), archivedIds: new Set() });
+    const b = out.sessions.find((s) => s.sessionId === ID_B);
+    expect(b).toEqual(
+      expect.objectContaining({ transcriptBytes: 5300, historyBytes: 5, sizeBytes: 5305 }),
+    );
+  });
+
+  it('files() names every copy of a session from the last scan', async () => {
+    files.push({ path: `/p/-z/${ID_B}.jsonl`, size: 300, mtimeMs: 4_000 });
+    const index = new PastSessionIndex(io);
+    await index.list({ liveIds: new Set(), archivedIds: new Set() });
+    expect(index.files(ID_B).sort()).toEqual([`/p/-b/${ID_B}.jsonl`, `/p/-z/${ID_B}.jsonl`]);
+    expect(index.files('nope')).toEqual([]);
   });
 
   it('lists ended sessions newest activity first, with project, folder and size', async () => {
@@ -187,8 +243,12 @@ describe('PastSessionIndex', () => {
       folder: 'repo-a',
       lastActivity: 2_500,
       updatedAt: 3_000,
-      sizeBytes: 1000,
+      sizeBytes: 1100,
+      transcriptBytes: 1000,
+      sideBytes: 70,
+      historyBytes: 30,
       archived: false,
+      inClaudeApp: true,
     });
     expect(out.sessions[2]).toEqual(
       expect.objectContaining({ project: 'repo-b', folder: 'x', lastPrompt: 'b prompt' }),
@@ -224,7 +284,7 @@ describe('PastSessionIndex', () => {
     const b = out.sessions.find((s) => s.sessionId === ID_B);
     expect(out.sessions).toHaveLength(3);
     expect(b).toEqual(
-      expect.objectContaining({ title: 'B mới', sizeBytes: 5300, updatedAt: 4_000 }),
+      expect.objectContaining({ title: 'B mới', transcriptBytes: 5300, updatedAt: 4_000 }),
     );
   });
 
@@ -317,7 +377,7 @@ describe('requestPastSessions message', () => {
 
   it('answers a tokened office with the ended sessions, archived ones marked', async () => {
     handleClientMessage({ type: 'requestPastSessions' }, (m) => sent.push(m), ctx());
-    await settle();
+    await until(() => sent.length > 0);
     expect(sent).toHaveLength(1);
     expect(sent[0].type).toBe('pastSessions');
     const sessions = sent[0].sessions as Array<Record<string, unknown>>;
@@ -339,5 +399,200 @@ describe('requestPastSessions message', () => {
     );
     await settle();
     expect(sent.some((m) => m.type === 'pastSessions')).toBe(false);
+  });
+});
+
+describe('trashPastSessions message (clean up ended sessions the Claude app does not list)', () => {
+  let tempHome: string;
+  let originalHome: string | undefined;
+  let store: AgentStateStore;
+  let sent: Array<Record<string, unknown>>;
+  let broadcasts: Array<Record<string, unknown>>;
+  let trashed: string[][];
+  let logged: ArchiveLogEvent[];
+  let liveAgain: Set<string>;
+  let projects: string;
+  const archiveIO = {
+    readLog: async (): Promise<ArchiveLogEvent[]> => logged,
+  } as unknown as ArchiveIO;
+  const ID_D = '44444444-4444-4444-8444-444444444444';
+
+  function trashIO(): TrashIO {
+    return {
+      kind: async (p) => {
+        try {
+          const st = fs.lstatSync(p);
+          return st.isSymbolicLink() ? null : st.isDirectory() ? 'dir' : 'file';
+        } catch {
+          return null;
+        }
+      },
+      list: async (d) => fs.readdirSync(d),
+      isLive: async (id) => liveAgain.has(id),
+      trash: async (paths) => {
+        trashed.push(paths);
+      },
+      appendLog: async (e) => {
+        logged.push(e);
+      },
+      now: () => 9,
+    };
+  }
+  function ctx(over: Partial<ClientMessageContext> = {}): ClientMessageContext {
+    return { store, cache: null, privileged: true, archiveIO, trashIO: trashIO(), ...over };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 80));
+  const result = () => sent.find((m) => m.type === 'pastSessionsTrashed');
+
+  beforeEach(() => {
+    originalHome = process.env.HOME;
+    tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'past-trash-'));
+    process.env.HOME = tempHome;
+    resetPastSessionIndexes();
+    projects = path.join(tempHome, '.claude', 'projects', '-w-repo');
+    fs.mkdirSync(projects, { recursive: true });
+    for (const id of [ID_A, ID_B, ID_C, ID_D]) {
+      fs.writeFileSync(path.join(projects, `${id}.jsonl`), user('/w/repo', '2026-11-01T00:00:00Z'));
+    }
+    fs.mkdirSync(path.join(projects, ID_C, 'subagents'), { recursive: true });
+    fs.writeFileSync(path.join(projects, ID_C, 'subagents', 'a.jsonl'), 'x'.repeat(40));
+    fs.mkdirSync(path.join(tempHome, '.claude', 'file-history', ID_C), { recursive: true });
+    fs.writeFileSync(path.join(tempHome, '.claude', 'file-history', ID_C, 'f@v1'), 'y'.repeat(9));
+    // The Claude app lists ID_A (its own record names the transcript as cliSessionId).
+    const app = path.join(
+      tempHome,
+      'Library',
+      'Application Support',
+      'Claude',
+      'claude-code-sessions',
+      'u',
+      'o',
+    );
+    fs.mkdirSync(app, { recursive: true });
+    fs.writeFileSync(
+      path.join(app, 'local_x.json'),
+      JSON.stringify({ sessionId: 'local_x', cliSessionId: ID_A, title: 'trong app' }),
+    );
+    store = new AgentStateStore();
+    store.set(1, { id: 1, sessionId: ID_D } as unknown as AgentState);
+    sent = [];
+    broadcasts = [];
+    store.on('broadcast', (m) => broadcasts.push(m));
+    trashed = [];
+    logged = [];
+    liveAgain = new Set();
+  });
+
+  afterEach(() => {
+    process.env.HOME = originalHome;
+    resetPastSessionIndexes();
+    fs.rmSync(tempHome, { recursive: true, force: true });
+  });
+
+  it('size counts the side folder and the file history', async () => {
+    handleClientMessage({ type: 'requestPastSessions' }, (m) => sent.push(m), ctx());
+    await until(() => sent.some((m) => m.type === 'pastSessions'));
+    const c = (sent[0].sessions as Array<Record<string, unknown>>).find(
+      (s) => s.sessionId === ID_C,
+    );
+    const transcript = fs.statSync(path.join(projects, `${ID_C}.jsonl`)).size;
+    expect(c).toEqual(
+      expect.objectContaining({
+        transcriptBytes: transcript,
+        sideBytes: 40,
+        historyBytes: 9,
+        sizeBytes: transcript + 49,
+        inClaudeApp: false,
+      }),
+    );
+    const a = (sent[0].sessions as Array<Record<string, unknown>>).find(
+      (s) => s.sessionId === ID_A,
+    );
+    expect(a?.inClaudeApp).toBe(true);
+  });
+
+  it('moves only an ended session outside the Claude app: transcript, side folder, history', async () => {
+    handleClientMessage(
+      { type: 'trashPastSessions', sessionIds: [ID_C, ID_A, ID_D, 'not-a-uuid', ID_C] },
+      (m) => sent.push(m),
+      ctx(),
+    );
+    await until(() => broadcasts.some((m) => m.type === 'archivedSessions'));
+    expect(trashed).toEqual([
+      [
+        path.join(projects, `${ID_C}.jsonl`),
+        path.join(projects, ID_C),
+        path.join(tempHome, '.claude', 'file-history', ID_C),
+      ],
+    ]);
+    expect(result()).toEqual({
+      type: 'pastSessionsTrashed',
+      total: 4,
+      ok: 1,
+      items: 3,
+      refused: { in_app: 1, live: 1, unknown: 1 },
+    });
+    expect(logged).toEqual([{ kind: 'deleted', sessionId: ID_C, deletedAt: 9 }]);
+    // the list is sent again, without the moved session
+    const again = sent.filter((m) => m.type === 'pastSessions').pop();
+    expect(again).toBeDefined();
+    expect(broadcasts.some((m) => m.type === 'archivedSessions')).toBe(true);
+  });
+
+  it('refuses a session that is running again, and nothing moves', async () => {
+    liveAgain.add(ID_C);
+    handleClientMessage(
+      { type: 'trashPastSessions', sessionIds: [ID_C] },
+      (m) => sent.push(m),
+      ctx(),
+    );
+    await until(() => result() !== undefined);
+    expect(trashed).toEqual([]);
+    expect(result()).toEqual(expect.objectContaining({ ok: 0, refused: { live: 1 } }));
+  });
+
+  it('when the Claude app list cannot be read, nothing moves', async () => {
+    const appRoot = path.join(
+      tempHome,
+      'Library',
+      'Application Support',
+      'Claude',
+      'claude-code-sessions',
+    );
+    fs.rmSync(appRoot, { recursive: true, force: true });
+    fs.writeFileSync(appRoot, 'not a folder');
+    handleClientMessage(
+      { type: 'trashPastSessions', sessionIds: [ID_C] },
+      (m) => sent.push(m),
+      ctx(),
+    );
+    await until(() => result() !== undefined);
+    expect(trashed).toEqual([]);
+    expect(result()).toEqual(expect.objectContaining({ ok: 0, refused: { in_app: 1 } }));
+  });
+
+  it('takes at most 50 sessions per request', async () => {
+    const many = Array.from(
+      { length: 60 },
+      (_, i) => `${String(i).padStart(8, '0')}-0000-4000-8000-000000000000`,
+    );
+    handleClientMessage(
+      { type: 'trashPastSessions', sessionIds: many },
+      (m) => sent.push(m),
+      ctx(),
+    );
+    await until(() => result() !== undefined);
+    expect(result()?.total).toBe(50);
+  });
+
+  it('a read-only office cannot ask', async () => {
+    handleClientMessage(
+      { type: 'trashPastSessions', sessionIds: [ID_C] },
+      (m) => sent.push(m),
+      ctx({ privileged: false }),
+    );
+    await settle();
+    expect(trashed).toEqual([]);
+    expect(result()).toBeUndefined();
   });
 });

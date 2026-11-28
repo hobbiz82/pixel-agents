@@ -11,8 +11,10 @@ import {
   formatSize,
   parsePastSessions,
   type PastSession,
+  pastTrashResultText,
   resumeCommand,
   toPastRows,
+  trashTargets,
   UNKNOWN_TEXT,
 } from '../src/office/pastSessions.js';
 import {
@@ -53,7 +55,11 @@ const sessions: PastSession[] = [
     lastActivity: NOW - 2 * D,
     updatedAt: NOW - 2 * D + 60_000,
     sizeBytes: 3_670_016,
+    transcriptBytes: 3_000_000,
+    sideBytes: 600_000,
+    historyBytes: 70_016,
     archived: false,
+    inClaudeApp: true,
   },
   {
     sessionId: ID_B,
@@ -62,9 +68,21 @@ const sessions: PastSession[] = [
     folder: 'mptl-acc-hr',
     updatedAt: NOW - 40 * D,
     sizeBytes: 90_000_000,
+    transcriptBytes: 90_000_000,
+    sideBytes: 0,
+    historyBytes: 0,
     archived: true,
+    inClaudeApp: false,
   },
-  { sessionId: ID_C, updatedAt: NOW - 100 * D, sizeBytes: 800, archived: false },
+  {
+    sessionId: ID_C,
+    updatedAt: NOW - 100 * D,
+    sizeBytes: 800,
+    transcriptBytes: 800,
+    sideBytes: 0,
+    historyBytes: 0,
+    archived: false,
+  },
 ];
 
 const rows = toPastRows(sessions, NOW);
@@ -128,15 +146,41 @@ describe('formatSize', () => {
 describe('parsePastSessions', () => {
   it('keeps well-formed entries and drops junk fields and entries', () => {
     const out = parsePastSessions([
-      { sessionId: ID_A, updatedAt: 5, sizeBytes: 10, archived: false, title: 7, cwd: '/x' },
+      {
+        sessionId: ID_A,
+        updatedAt: 5,
+        sizeBytes: 10,
+        transcriptBytes: 6,
+        sideBytes: 3,
+        historyBytes: 1,
+        archived: false,
+        inClaudeApp: 'yes',
+        title: 7,
+        cwd: '/x',
+      },
       { sessionId: '', updatedAt: 5, sizeBytes: 10, archived: false },
       { sessionId: ID_B, updatedAt: 'x', sizeBytes: 10, archived: false },
       null,
       'junk',
     ]);
     expect(out).toEqual([
-      { sessionId: ID_A, updatedAt: 5, sizeBytes: 10, archived: false, cwd: '/x' },
+      {
+        sessionId: ID_A,
+        updatedAt: 5,
+        sizeBytes: 10,
+        transcriptBytes: 6,
+        sideBytes: 3,
+        historyBytes: 1,
+        archived: false,
+        cwd: '/x',
+      },
     ]);
+    const inApp = parsePastSessions([
+      { sessionId: ID_B, updatedAt: 1, sizeBytes: 1, archived: false, inClaudeApp: false },
+    ]);
+    expect(inApp[0]).toEqual(
+      expect.objectContaining({ inClaudeApp: false, transcriptBytes: 0, sideBytes: 0 }),
+    );
     expect(parsePastSessions({})).toEqual([]);
   });
 });
@@ -221,5 +265,53 @@ describe('shared query helpers (both tabs)', () => {
     expect(narrows(q({ search: 'kho' }))).toBe(true);
     expect(sameQuery(q({}), DEFAULT_QUERY)).toBe(true);
     expect(sameQuery(q({ sort: 'size' }), DEFAULT_QUERY)).toBe(false);
+  });
+});
+
+describe('clean-up of ended sessions (only ones the Claude app does not list)', () => {
+  it('only a session the Claude app does not list can be picked', () => {
+    expect(rows.map((r) => r.cleanable)).toEqual([false, true, false]);
+    expect(rows[0].cleanBlock).toBe('Có trong app Claude — dọn trong app trước');
+    expect(rows[1].cleanBlock).toBeNull();
+    expect(rows[2].cleanBlock).toBe('Chưa đọc được danh sách của app Claude — chưa dọn được');
+    expect(rows[0].appText).toBe('có trong app Claude');
+    expect(rows[1].appText).toBe('');
+  });
+
+  it('the size tooltip splits what a clean-up frees', () => {
+    expect(rows[0].sizeTitle).toBe(
+      'Cuộc trò chuyện 2,9 MB · thư mục phụ 586 KB · bản sao file đã sửa 68 KB',
+    );
+    expect(rows[2].sizeTitle).toBe('Cuộc trò chuyện 800 B');
+  });
+
+  it('targets for the Bỏ vào Thùng rác confirm: cleanable rows only, named', () => {
+    expect(trashTargets(rows)).toEqual([
+      {
+        sessionId: ID_B,
+        provider: 'claude',
+        name: 'mptl-acc-hr',
+        folder: 'mptl-acc-hr',
+        archivedAt: 0,
+      },
+    ]);
+    expect(trashTargets([rows[0]])).toEqual([]);
+  });
+
+  it('says what happened, in plain words', () => {
+    expect(pastTrashResultText({ total: 2, ok: 2, items: 5, refused: {} })).toBe(
+      'Đã bỏ 2 phiên vào Thùng rác (5 mục). Mở Thùng rác để lấy lại nếu cần.',
+    );
+    expect(
+      pastTrashResultText({ total: 3, ok: 1, items: 3, refused: { in_app: 1, live: 1 } }),
+    ).toBe(
+      'Đã bỏ 1/3 phiên vào Thùng rác (3 mục). 1 phiên có trong app Claude nên em không đụng; 1 phiên đang chạy lại nên không xóa.',
+    );
+    expect(pastTrashResultText({ total: 1, ok: 0, items: 0, refused: { in_app: 1 } })).toBe(
+      'Không xóa phiên nào: 1 phiên có trong app Claude nên em không đụng.',
+    );
+    expect(pastTrashResultText({ total: 2, ok: 0, items: 0, refused: { failed: 2 } })).toBe(
+      'Không xóa được 2 phiên, anh thử lại sau.',
+    );
   });
 });

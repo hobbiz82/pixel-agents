@@ -58,7 +58,8 @@ export type ServerMessage =
   | TerminalSessionOpened
   | TerminalSessionClosed
   | AgentDiagnostics
-  | PastSessions;
+  | PastSessions
+  | PastSessionsTrashed;
 
 export type ClientMessage =
   | WebviewReady
@@ -97,7 +98,8 @@ export type ClientMessage =
   | DecidePermission
   | SetAssistSettings
   | PageVisibility
-  | RequestPastSessions;
+  | RequestPastSessions
+  | TrashPastSessions;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -594,7 +596,19 @@ export interface PastSessionEntry {
   lastActivity?: number;
   updatedAt: number;
   sizeBytes: number;
+  transcriptBytes: number;
+  sideBytes: number;
+  historyBytes: number;
   archived: boolean;
+  inClaudeApp?: boolean;
+}
+
+export interface PastSessionsTrashed {
+  type: 'pastSessionsTrashed';
+  total: number;
+  ok: number;
+  items: number;
+  refused: Record<string, number>;
 }
 
 export interface WebviewReady {
@@ -741,10 +755,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_376[];
+  stop?: AnonymousSchema_386[];
 }
 
-export interface AnonymousSchema_376 {
+export interface AnonymousSchema_386 {
   pid: number;
   start: string;
 }
@@ -797,4 +811,9 @@ export interface PageVisibility {
 
 export interface RequestPastSessions {
   type: 'requestPastSessions';
+}
+
+export interface TrashPastSessions {
+  type: 'trashPastSessions';
+  sessionIds: string[];
 }

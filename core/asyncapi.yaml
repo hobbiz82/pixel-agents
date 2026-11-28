@@ -143,6 +143,7 @@ components:
         - $ref: '#/components/schemas/AgentDiagnostics'
         # mptl fork: ended sessions
         - $ref: '#/components/schemas/PastSessions'
+        - $ref: '#/components/schemas/PastSessionsTrashed'
       discriminator: type
 
     ClientMessage:
@@ -185,6 +186,7 @@ components:
         - $ref: '#/components/schemas/PageVisibility'
         # mptl fork: ended sessions
         - $ref: '#/components/schemas/RequestPastSessions'
+        - $ref: '#/components/schemas/TrashPastSessions'
       discriminator: type
 
     # ── mptl fork (Đ3): quota · approvals · notifications ─────────
@@ -773,7 +775,8 @@ components:
         tail. A field the transcript does not record is absent.
       type: object
       additionalProperties: false
-      required: [sessionId, updatedAt, sizeBytes, archived]
+      required:
+        [sessionId, updatedAt, sizeBytes, transcriptBytes, sideBytes, historyBytes, archived]
       properties:
         sessionId:
           type: string
@@ -796,10 +799,43 @@ components:
           description: Epoch ms the transcript was last written.
           type: integer
         sizeBytes:
+          description: What a clean-up frees (transcript + side folder + file history).
+          type: integer
+        transcriptBytes:
+          type: integer
+        sideBytes:
+          type: integer
+        historyBytes:
           type: integer
         archived:
           description: In the page's archive log.
           type: boolean
+        inClaudeApp:
+          description: The Claude app lists it; absent = its list could not be read.
+          type: boolean
+
+    PastSessionsTrashed:
+      description: |
+        mptl fork. Reply to trashPastSessions, to the asking client only: how
+        many ended sessions had their history moved to the macOS Trash, how
+        many files/folders moved, and refusals by reason (unknown, live,
+        in_app, failed).
+      type: object
+      additionalProperties: false
+      required: [type, total, ok, items, refused]
+      properties:
+        type:
+          const: pastSessionsTrashed
+        total:
+          type: integer
+        ok:
+          type: integer
+        items:
+          type: integer
+        refused:
+          type: object
+          additionalProperties:
+            type: integer
 
     ArchivedSessionEntry:
       description: mptl fork. One archived session.
@@ -1961,6 +1997,22 @@ components:
       properties:
         type:
           const: requestPastSessions
+
+    TrashPastSessions:
+      description: |
+        mptl fork. Move these ENDED Claude sessions' history to the macOS Trash
+        (after anh typed the count). Re-checked on the server: ended, not
+        listed by the Claude app, not running again. At most 50 ids.
+      type: object
+      additionalProperties: false
+      required: [type, sessionIds]
+      properties:
+        type:
+          const: trashPastSessions
+        sessionIds:
+          type: array
+          items:
+            type: string
 
     DeleteArchived:
       description: |
