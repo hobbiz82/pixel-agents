@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phong cách game</title>
+<!--
+  Câu hỏi chọn phong cách đồ hoạ (Q10): sáu phong cách game nhẹ cho văn phòng,
+  cùng một cảnh (2 bàn, 3 phiên: một đang làm, một chờ anh duyệt, một đang đi).
+  Mọi hình ở đây em tự vẽ bằng SVG — không dùng hình của ai. Ảnh 6 (isometric)
+  chỉ minh hoạ dáng nhìn nghiêng; bản thật sẽ dùng hình CC0 của Kenney.
+-->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px; background: #15151f; color: #eeeef6;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Arial, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #a9a9c6; margin: 0 0 20px; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 20px; }
+  .card { background: #1e1e2e; border: 1px solid #33334a; border-radius: 12px; padding: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 2px; }
+  .card .note { font-size: 13px; color: #a9a9c6; margin: 0 0 10px; line-height: 1.45; }
+  .card svg { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .star { color: #ffcc4d; }
+</style>
+</head>
+<body>
+<h1>Sáu phong cách game cho văn phòng</h1>
+<p class="sub">Cùng một cảnh: <b>lab_manager</b> đang làm việc, <b>mptl-kho</b> chờ anh duyệt lệnh, <b>pixel-agents</b> đang đi lại. Ảnh tự vẽ để minh hoạ, chưa phải bản hoàn chỉnh.</p>
+<div class="grid" id="grid"></div>
+
+<script>
+const T = 48, W = 528, H = 320;
+const ST = { active: '#3794ff', perm: '#f2b311', idle: '#3ec28f' };
+const desks = [{ x: 1.6, y: 2.6, w: 2.4, h: 0.9 }, { x: 6.2, y: 2.6, w: 2.4, h: 0.9 }];
+const agents = [
+  { x: 2.95, y: 2.95, seat: true, shirt: '#ff7a59', hair: '#4a2e1f', st: 'active', name: 'lab_manager' },
+  { x: 7.55, y: 2.95, seat: true, shirt: '#5b8def', hair: '#22223a', st: 'perm', name: 'mptl-kho' },
+  { x: 4.9, y: 5.6, seat: false, shirt: '#3ec28f', hair: '#8a5a2b', st: 'idle', name: 'pixel-agents' },
+];
+const FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Arial, sans-serif";
+
+function pill(x, y, text, dot, o = {}) {
+  const w = text.length * 7.4 + 26;
+  return `<g transform="translate(${x - w / 2},${y})">
+    <rect width="${w}" height="20" rx="${o.rx ?? 10}" fill="${o.bg ?? 'rgba(20,20,32,.82)'}" stroke="${o.stroke ?? 'none'}" stroke-width="${o.sw ?? 1}"/>
+    <circle cx="11" cy="10" r="4" fill="${dot}"/>
+    <text x="20" y="14" font-family="${o.font ?? FONT}" font-size="12" font-weight="600" fill="${o.fg ?? '#fff'}">${text}</text></g>`;
+}
+function bubble(x, y, kind, o = {}) {
+  const fill = o.fill ?? '#fff', ink = o.ink ?? '#333';
+  if (kind === 'perm')
+    return `<g transform="translate(${x},${y})"><rect x="-20" y="-16" width="40" height="24" rx="${o.rx ?? 10}" fill="${fill}" stroke="${o.stroke ?? ST.perm}" stroke-width="2"/>
+      <path d="M-4 8 L0 14 L4 8Z" fill="${fill}"/><circle cx="-8" cy="-4" r="2.6" fill="${ST.perm}"/><circle cx="0" cy="-4" r="2.6" fill="${ST.perm}"/><circle cx="8" cy="-4" r="2.6" fill="${ST.perm}"/></g>`;
+  return `<g transform="translate(${x},${y})" fill="none" stroke="${o.stroke ?? ST.active}" stroke-width="2" stroke-linecap="round">
+    <path d="M-10 -2 l4 -6 M0 -4 l0 -8 M10 -2 l-4 -6"/></g>`;
+}
+// Chibi: big round head, small body. (cx, cy) = feet.
+function chibi(a, cx, cy, o = {}) {
+  const s = o.s ?? 1, out = o.outline ?? '#3a2a2a', sw = o.sw ?? 2;
+  const body = `<rect x="${cx - 13 * s}" y="${cy - 24 * s}" width="${26 * s}" height="${22 * s}" rx="${9 * s}" fill="${a.shirt}" stroke="${out}" stroke-width="${sw}"/>`;
+  const legs = a.seat ? '' : `<rect x="${cx - 10 * s}" y="${cy - 4 * s}" width="${8 * s}" height="${8 * s}" rx="3" fill="#3b3b55" stroke="${out}" stroke-width="${sw}"/>
+    <rect x="${cx + 3 * s}" y="${cy - 6 * s}" width="${8 * s}" height="${8 * s}" rx="3" fill="#3b3b55" stroke="${out}" stroke-width="${sw}" transform="rotate(-12 ${cx + 7 * s} ${cy})"/>`;
+  const hy = cy - 40 * s;
+  const head = `<circle cx="${cx}" cy="${hy}" r="${17 * s}" fill="#ffdcbf" stroke="${out}" stroke-width="${sw}"/>
+    <path d="M${cx - 17 * s} ${hy - 1 * s} A ${17 * s} ${17 * s} 0 0 1 ${cx + 17 * s} ${hy - 1 * s} Q ${cx + 6 * s} ${hy - 9 * s} ${cx - 4 * s} ${hy - 6 * s} Q ${cx - 12 * s} ${hy - 3 * s} ${cx - 17 * s} ${hy - 1 * s}Z" fill="${a.hair}" stroke="${out}" stroke-width="${sw}"/>
+    <circle cx="${cx - 6 * s}" cy="${hy + 3 * s}" r="${2.2 * s}" fill="#2a2a2a"/><circle cx="${cx + 6 * s}" cy="${hy + 3 * s}" r="${2.2 * s}" fill="#2a2a2a"/>
+    <circle cx="${cx - 10 * s}" cy="${hy + 8 * s}" r="${2.6 * s}" fill="#ff9e9e" opacity=".7"/><circle cx="${cx + 10 * s}" cy="${hy + 8 * s}" r="${2.6 * s}" fill="#ff9e9e" opacity=".7"/>`;
+  return legs + body + head;
+}
+const svg = (inner, defs = '', bg = '') =>
+  `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${bg}${inner}</svg>`;
+
+/* 1 — Minimal geometric */
+function geometric() {
+  let s = `<rect width="${W}" height="${H}" fill="#eef0f5"/><rect width="${W}" height="${1.2 * T}" fill="#d9dde8"/>
+    <rect x="${4.2 * T}" y="10" width="${1.6 * T}" height="${0.7 * T}" rx="4" fill="#c6d4ee"/>
+    <rect x="${9.2 * T}" y="10" width="${1.3 * T}" height="${1.4 * T}" rx="4" fill="#c9c2b6"/>
+    <circle cx="${0.7 * T}" cy="${1.6 * T}" r="16" fill="#9cc9a2"/>`;
+  for (const d of desks) s += `<rect x="${d.x * T}" y="${d.y * T}" width="${d.w * T}" height="${d.h * T}" rx="6" fill="#c7cbd6"/>
+    <rect x="${(d.x + 0.25) * T}" y="${(d.y + 0.15) * T}" width="${0.6 * T}" height="${0.35 * T}" rx="3" fill="#8e95a8"/>`;
+  for (const a of agents) {
+    const cx = a.x * T, cy = (a.seat ? a.y - 0.75 : a.y - 0.5) * T;
+    s += `<circle cx="${cx}" cy="${cy}" r="17" fill="${a.shirt}" stroke="${ST[a.st]}" stroke-width="4"/>`;
+    s += pill(cx, cy + (a.seat ? -46 : 24), a.name, ST[a.st], { bg: '#ffffff', fg: '#222', stroke: '#d6d9e2' });
+    if (a.st === 'perm') s += bubble(cx + 30, cy - 10, 'perm', { rx: 6 });
+  }
+  return svg(s);
+}
+
+/* 2 — Flat casual-game cartoon */
+function casual(o = {}) {
+  const out = o.outline ?? '#4a3428', sw = o.sw ?? 2, f = o.filter ? `filter="url(#${o.filter})"` : '';
+  let s = `<rect width="${W}" height="${H}" fill="${o.floor ?? '#f3d9a8'}"/>`;
+  for (let i = 0; i < 9; i++) s += `<rect x="0" y="${1.3 * T + i * 26}" width="${W}" height="13" fill="${o.floor2 ?? '#efcf98'}"/>`;
+  s += `<rect width="${W}" height="${1.3 * T}" fill="${o.wall ?? '#8fc6c3'}"/><rect y="${1.3 * T - 8}" width="${W}" height="8" fill="${o.base ?? '#6aa6a2'}"/>
+    <g ${f}><rect x="${4.1 * T}" y="10" width="${1.8 * T}" height="${0.85 * T}" rx="8" fill="#dff3ff" stroke="${out}" stroke-width="${sw}"/>
+    <line x1="${5 * T}" y1="10" x2="${5 * T}" y2="${10 + 0.85 * T}" stroke="${out}" stroke-width="${sw}"/>
+    <rect x="${9.1 * T}" y="6" width="${1.4 * T}" height="${1.5 * T}" rx="6" fill="#b9845a" stroke="${out}" stroke-width="${sw}"/>
+    <rect x="${9.25 * T}" y="16" width="14" height="22" rx="2" fill="#ff7a59"/><rect x="${9.25 * T + 17}" y="16" width="12" height="22" rx="2" fill="#5b8def"/><rect x="${9.25 * T + 32}" y="20" width="14" height="18" rx="2" fill="#ffd166"/>
+    <rect x="${9.25 * T}" y="46" width="44" height="20" rx="2" fill="#3ec28f"/>
+    <rect x="${0.35 * T}" y="${1.55 * T}" width="34" height="26" rx="6" fill="#d9774a" stroke="${out}" stroke-width="${sw}"/>
+    <circle cx="${0.35 * T + 8}" cy="${1.45 * T}" r="13" fill="#5cbf6a" stroke="${out}" stroke-width="${sw}"/><circle cx="${0.35 * T + 26}" cy="${1.4 * T}" r="14" fill="#6fd17c" stroke="${out}" stroke-width="${sw}"/><circle cx="${0.35 * T + 17}" cy="${1.15 * T}" r="13" fill="#5cbf6a" stroke="${out}" stroke-width="${sw}"/></g>`;
+  for (let i = 0; i < 2; i++) {
+    const d = desks[i], a = agents[i];
+    s += `<g ${f}>${chibi(a, a.x * T, a.y * T, { outline: out, sw })}</g>`;
+    s += `<g ${f}><rect x="${d.x * T}" y="${d.y * T}" width="${d.w * T}" height="${d.h * T}" rx="10" fill="#c98b5b" stroke="${out}" stroke-width="${sw}"/>
+      <rect x="${d.x * T + 6}" y="${d.y * T + 5}" width="${d.w * T - 12}" height="8" rx="4" fill="#dca274"/>
+      <rect x="${(d.x + 0.2) * T}" y="${(d.y - 0.45) * T}" width="${0.75 * T}" height="${0.55 * T}" rx="5" fill="#3b3f5c" stroke="${out}" stroke-width="${sw}"/>
+      <rect x="${(d.x + 0.2) * T + 5}" y="${(d.y - 0.45) * T + 5}" width="${0.75 * T - 10}" height="${0.55 * T - 12}" rx="3" fill="${a.st === 'active' ? '#7fd3ff' : '#ffe08a'}"/>
+      <circle cx="${(d.x + 2.0) * T}" cy="${d.y * T + 18}" r="7" fill="#ffffff" stroke="${out}" stroke-width="${sw}"/></g>`;
+    s += pill(a.x * T, (a.y - 1.75) * T - 6, a.name, ST[a.st], { bg: o.pillBg ?? '#ffffff', fg: '#2a2030', stroke: out, sw: 1.5 });
+    if (a.st === 'perm') s += bubble(a.x * T + 34, (a.y - 1.1) * T, 'perm');
+    else s += bubble(a.x * T - 30, (a.y - 1.05) * T, 'active');
+  }
+  const w = agents[2];
+  s += `<ellipse cx="${w.x * T}" cy="${w.y * T + 6}" rx="18" ry="5" fill="rgba(0,0,0,.15)"/><g ${f}>${chibi(w, w.x * T, w.y * T, { outline: out, sw })}</g>
+    <path d="M${w.x * T - 30} ${w.y * T - 24} h-12 M${w.x * T - 28} ${w.y * T - 14} h-16" stroke="${out}" stroke-width="2" stroke-linecap="round" opacity=".5"/>`;
+  s += pill(w.x * T, w.y * T + 12, w.name, ST[w.st], { bg: o.pillBg ?? '#ffffff', fg: '#2a2030', stroke: out, sw: 1.5 });
+  return svg(s, o.defs ?? '');
+}
+
+/* 3 — Paper cut-out: casual shapes, white cut edge, drop shadow, kraft paper */
+function paper() {
+  const defs = `<filter id="pp-sh" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="2" dy="3" stdDeviation="1.6" flood-color="#5a4020" flood-opacity=".4"/></filter>
+    <filter id="pp-tx"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .33  0 0 0 0 .2  0 0 0 .18 0"/></filter>`;
+  const base = casual({ outline: '#ffffff', sw: 3.5, filter: 'pp-sh', floor: '#e6d3b0', floor2: '#e1cca6', wall: '#f2a7a0', base: '#e48f87', pillBg: '#fff8ec', defs });
+  return base.replace('</svg>', `<rect width="${W}" height="${H}" filter="url(#pp-tx)"/></svg>`);
+}
+
+/* 4 — Doodle / hand-drawn: lined notebook, ink strokes, highlighter fills */
+function doodle() {
+  const ink = '#2b2b3a';
+  const defs = `<filter id="dd-w"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter>`;
+  let s = `<rect width="${W}" height="${H}" fill="#fbf8ef"/>`;
+  for (let y = 30; y < H; y += 22) s += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#bcd3ef" stroke-width="1"/>`;
+  s += `<line x1="38" y1="0" x2="38" y2="${H}" stroke="#f1a5a5" stroke-width="1.5"/>`;
+  let g = `<path d="M10 ${1.25 * T} H ${W - 10}" stroke="${ink}" stroke-width="2.5" fill="none"/>
+    <rect x="${4.1 * T}" y="12" width="${1.8 * T}" height="${0.8 * T}" fill="#bfe3ff" fill-opacity=".6" stroke="${ink}" stroke-width="2"/>
+    <rect x="${9.1 * T}" y="8" width="${1.4 * T}" height="${1.4 * T}" fill="#ffd38a" fill-opacity=".5" stroke="${ink}" stroke-width="2"/>
+    <path d="M${9.1 * T} ${8 + 0.7 * T} h${1.4 * T}" stroke="${ink}" stroke-width="2"/>
+    <path d="M${0.4 * T} ${1.95 * T} l6 -22 h22 l6 22z" fill="#ffb38a" fill-opacity=".55" stroke="${ink}" stroke-width="2"/>
+    <path d="M${0.4 * T + 17} ${1.5 * T} q-16 -18 -8 -34 q12 6 8 34 q4 -24 18 -30 q4 18 -18 30" fill="#9be59b" fill-opacity=".6" stroke="${ink}" stroke-width="2"/>`;
+  const stick = (a, cx, cy) => `<circle cx="${cx}" cy="${cy - 40}" r="14" fill="${a.shirt}" fill-opacity=".35" stroke="${ink}" stroke-width="2.2"/>
+    <circle cx="${cx - 5}" cy="${cy - 41}" r="1.6" fill="${ink}"/><circle cx="${cx + 5}" cy="${cy - 41}" r="1.6" fill="${ink}"/><path d="M${cx - 5} ${cy - 34} q5 4 10 0" stroke="${ink}" stroke-width="1.6" fill="none"/>
+    <path d="M${cx} ${cy - 26} V ${cy - 8} M${cx - 13} ${cy - 20} L${cx} ${cy - 16} L${cx + 13} ${cy - 22}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    ${a.seat ? '' : `<path d="M${cx} ${cy - 8} L${cx - 10} ${cy + 6} M${cx} ${cy - 8} L${cx + 11} ${cy + 4}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`}`;
+  for (let i = 0; i < 2; i++) {
+    const d = desks[i], a = agents[i];
+    g += stick(a, a.x * T, a.y * T);
+    g += `<rect x="${d.x * T}" y="${d.y * T}" width="${d.w * T}" height="${d.h * T}" fill="#fbf8ef" stroke="${ink}" stroke-width="2.4"/>
+      <path d="M${d.x * T + 8} ${d.y * T + 14} h${d.w * T - 16}" stroke="${ink}" stroke-width="1.2" stroke-dasharray="6 5"/>
+      <rect x="${(d.x + 0.2) * T}" y="${(d.y - 0.45) * T}" width="${0.75 * T}" height="${0.5 * T}" fill="${a.st === 'active' ? '#a8dcff' : '#ffe58a'}" fill-opacity=".7" stroke="${ink}" stroke-width="2"/>`;
+  }
+  const w = agents[2];
+  g += stick(w, w.x * T, w.y * T) + `<path d="M${w.x * T - 26} ${w.y * T - 22} h-12 M${w.x * T - 24} ${w.y * T - 12} h-16" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>`;
+  s += `<g filter="url(#dd-w)">${g}</g>`;
+  const hand = "'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', " + FONT;
+  for (const a of agents) {
+    const y = a.seat ? (a.y - 1.75) * T - 6 : a.y * T + 12;
+    s += pill(a.x * T, y, a.name, ST[a.st], { bg: '#fffef8', fg: ink, stroke: ink, sw: 1.5, rx: 3, font: hand });
+  }
+  s += bubble(agents[1].x * T + 34, (agents[1].y - 1.1) * T, 'perm', { rx: 4, fill: '#fffef8', stroke: ink });
+  s += bubble(agents[0].x * T - 30, (agents[0].y - 1.05) * T, 'active', { stroke: ink });
+  return svg(s, defs);
+}
+
+/* 5 — Neon: dark room, glowing outlines */
+function neon() {
+  const c1 = '#3ff2ff', c2 = '#ff4fd8', c3 = '#9b8cff';
+  const defs = `<filter id="nn-g" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  let s = `<rect width="${W}" height="${H}" fill="#0b0d1c"/>`;
+  for (let x = 0; x <= W; x += T) s += `<line x1="${x}" y1="${1.25 * T}" x2="${x}" y2="${H}" stroke="#1c2142" stroke-width="1"/>`;
+  for (let y = 1.25 * T; y <= H; y += T) s += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#1c2142" stroke-width="1"/>`;
+  let g = `<path d="M0 ${1.25 * T} H${W}" stroke="${c3}" stroke-width="2"/>
+    <rect x="${4.1 * T}" y="12" width="${1.8 * T}" height="${0.75 * T}" rx="4" fill="none" stroke="${c1}" stroke-width="2"/>
+    <rect x="${9.1 * T}" y="8" width="${1.4 * T}" height="${1.4 * T}" rx="4" fill="none" stroke="${c2}" stroke-width="2"/>
+    <circle cx="${0.75 * T}" cy="${1.75 * T}" r="16" fill="none" stroke="#7dff9b" stroke-width="2"/>`;
+  for (const d of desks) g += `<rect x="${d.x * T}" y="${d.y * T}" width="${d.w * T}" height="${d.h * T}" rx="8" fill="none" stroke="${c3}" stroke-width="2"/>
+    <rect x="${(d.x + 0.2) * T}" y="${(d.y - 0.45) * T}" width="${0.75 * T}" height="${0.5 * T}" rx="4" fill="none" stroke="${c1}" stroke-width="2"/>`;
+  for (const a of agents) {
+    const cx = a.x * T, cy = (a.seat ? a.y - 0.95 : a.y - 0.6) * T, col = ST[a.st];
+    g += `<circle cx="${cx}" cy="${cy}" r="15" fill="none" stroke="${col}" stroke-width="2.5"/><circle cx="${cx}" cy="${cy}" r="6" fill="${col}"/>`;
+    if (a.st === 'active') g += `<circle cx="${cx}" cy="${cy}" r="22" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="4 6"/>`;
+  }
+  s += `<g filter="url(#nn-g)">${g}</g>`;
+  for (const a of agents) {
+    const cy = (a.seat ? a.y - 0.95 : a.y - 0.6) * T;
+    s += pill(a.x * T, a.seat ? cy - 42 : cy + 24, a.name, ST[a.st], { bg: 'rgba(11,13,28,.9)', fg: '#e8f6ff', stroke: ST[a.st], rx: 4 });
+  }
+  s += bubble(agents[1].x * T + 34, (agents[1].y - 1.0) * T, 'perm', { rx: 4, fill: '#0b0d1c' });
+  return svg(s, defs);
+}
+
+/* 6 — Isometric cartoon (illustration only; the real one would use Kenney CC0 renders) */
+function iso() {
+  const TW = 60, TH = 30, ox = 250, oy = 72, out = '#3d2f3a';
+  const P = (x, y, z = 0) => [ox + (x - y) * TW / 2, oy + (x + y) * TH / 2 - z];
+  const poly = (pts, fill, extra = '') => `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${fill}" stroke="${out}" stroke-width="1.5" stroke-linejoin="round" ${extra}/>`;
+  const box = (x, y, w, d, h, top, left, right, z = 0) =>
+    poly([P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)], left) +
+    poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], right) +
+    poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], top);
+  const rows = 6, cols = 8, wallH = 66;
+  let s = `<rect width="${W}" height="${H}" fill="#2a2440"/>`;
+  s += poly([P(0, 0, wallH), P(0, rows, wallH), P(0, rows), P(0, 0)], '#b9d7f0');
+  s += poly([P(0, 0, wallH), P(cols, 0, wallH), P(cols, 0), P(0, 0)], '#d6e8f8');
+  s += poly([P(2.6, 0, 56), P(4.6, 0, 56), P(4.6, 0, 22), P(2.6, 0, 22)], '#9fe0ff');
+  s += poly([P(0, 0), P(cols, 0), P(cols, rows), P(0, rows)], '#f0cf9a');
+  for (let i = 1; i < cols; i++) s += `<line x1="${P(i, 0)[0]}" y1="${P(i, 0)[1]}" x2="${P(i, rows)[0]}" y2="${P(i, rows)[1]}" stroke="#e2bc82" stroke-width="1"/>`;
+  s += box(6.4, 0, 1.4, 0.55, 64, '#c9915f', '#a8744a', '#b98053');
+  s += box(0.2, 4.3, 0.7, 0.7, 14, '#e07a4a', '#c0613a', '#cf6c41') + `<circle cx="${P(0.55, 4.65, 32)[0]}" cy="${P(0.55, 4.65, 32)[1]}" r="17" fill="#5cbf6a" stroke="${out}" stroke-width="1.5"/>`;
+  const isoDesk = (x, y) =>
+    box(x, y, 2, 1, 26, '#d79a68', '#b77a4c', '#c68857') +
+    box(x + 0.25, y + 0.15, 0.7, 0.12, 24, '#3b3f5c', '#30344d', '#363a55', 26);
+  // Back desk row: agents sit behind (y smaller), facing the viewer.
+  const seat = (a, x, y) => { const [cx, cy] = P(x, y, 0); return chibi(a, cx, cy, { s: 0.95, outline: out, sw: 1.5 }); };
+  s += seat(agents[0], 2.4, 1.3) + isoDesk(1.4, 1.7);
+  s += seat(agents[1], 5.2, 1.3) + isoDesk(4.2, 1.7);
+  const [wx, wy] = P(4.6, 4.4, 0);
+  s += `<ellipse cx="${wx}" cy="${wy + 4}" rx="18" ry="6" fill="rgba(0,0,0,.18)"/>` + chibi(agents[2], wx, wy, { s: 0.95, outline: out, sw: 1.5 });
+  const label = (a, x, y, above) => pill(x, y + (above ? -84 : 10), a.name, ST[a.st], { bg: '#ffffff', fg: '#2a2030', stroke: out, sw: 1.2 });
+  const p0 = P(2.4, 1.3), p1 = P(5.2, 1.3);
+  s += label(agents[0], p0[0], p0[1], true) + label(agents[1], p1[0], p1[1], true) + label(agents[2], wx, wy, false);
+  s += bubble(p1[0] + 40, p1[1] - 44, 'perm') + bubble(p0[0] - 30, p0[1] - 46, 'active');
+  return svg(s);
+}
+
+const cards = [
+  ['1 · Hình khối tối giản', 'Khối màu phẳng, mỗi phiên là một hình tròn có vòng màu trạng thái. Gọn và rõ nhất, nhưng ít cảm giác game nhất. Nhẹ nhất.', geometric],
+  ['2 · Cartoon phẳng kiểu game casual <span class="star">⭐ em đề xuất</span>', 'Đồ đạc bo tròn màu tươi có viền, nhân vật đầu to thân nhỏ. Bản thật có nhún nhảy khi đi và vung tay khi gõ. Nhẹ.', casual],
+  ['3 · Giấy cắt dán', 'Cùng hình của kiểu 2, nhưng mỗi món có viền trắng như giấy cắt, bóng đổ và nền giấy kraft. Nhẹ.', paper],
+  ['4 · Vẽ tay nguệch ngoạc', 'Nền giấy vở kẻ dòng, nét mực hơi rung, tô màu kiểu bút dạ quang, nhân vật người que. Nhẹ đến vừa.', doodle],
+  ['5 · Neon', 'Nền tối, mọi vật là viền phát sáng, hợp màn hình theo dõi ban đêm. Hiệu ứng phát sáng có tốn CPU hơn một chút. Nhẹ đến vừa.', neon],
+  ['6 · Cartoon isometric (nhìn nghiêng)', 'Kiểu game quản lý văn phòng, có chiều sâu. Ảnh này em tự vẽ để minh hoạ dáng; bản thật dùng hình CC0 của Kenney, phải viết lại phần toạ độ. Vừa đến nặng.', iso],
+];
+const grid = document.getElementById('grid');
+cards.forEach(([title, note, fn], i) => {
+  const el = document.createElement('section');
+  el.className = 'card'; el.dataset.idx = String(i + 1);
+  el.innerHTML = `<h2>${title}</h2><p class="note">${note}</p>${fn()}`;
+  grid.appendChild(el);
+});
+</script>
+</body>
+</html>
