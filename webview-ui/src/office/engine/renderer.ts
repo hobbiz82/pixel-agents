@@ -1,12 +1,9 @@
 import type { ColorValue } from '../../components/ui/types.js';
 import {
   AREA_ACTIVE_ALPHA_MULTIPLIER,
-  AREA_LABEL_ALPHA,
   AREA_LABEL_FALLBACK_COLOR,
   AREA_LABEL_FONT_SIZE_PX,
   AREA_LABEL_MIN_FONT_SIZE_PX,
-  AREA_LABEL_SHADOW_ALPHA,
-  AREA_LABEL_SHADOW_COLOR,
   AREA_OVERLAY_ALPHA,
   BUBBLE_FADE_DURATION_SEC,
   BUTTON_ICON_COLOR,
@@ -64,7 +61,7 @@ import type {
 } from '../types.js';
 import { CharacterState, TILE_SIZE, TileType } from '../types.js';
 import { getWallInstances, hasWallSprites, wallColorToHex } from '../wallTiles.js';
-import { areaLabelSpots } from './areaLabels.js';
+import { areaLabelSpots, drawSignBoard, signBoardRects } from './areaLabels.js';
 import { getCharacterSprite } from './characters.js';
 import { renderMatrixEffect } from './matrixEffect.js';
 import { getPetSpriteData } from './petEntity.js';
@@ -261,15 +258,14 @@ export function renderAreaLabels(
     const cx = offsetX + spot.col * s;
     const cy = offsetY + spot.row * s;
 
-    // Pixel-art drop shadow (1px right + down, no blur).
-    ctx.globalAlpha = AREA_LABEL_SHADOW_ALPHA;
-    ctx.fillStyle = AREA_LABEL_SHADOW_COLOR;
-    ctx.fillText(spot.text, cx + 1, cy + 1);
-
-    // Main label — area's own color, falling back to white if missing.
-    ctx.globalAlpha = AREA_LABEL_ALPHA;
-    ctx.fillStyle = colorMap.get(spot.label) ?? AREA_LABEL_FALLBACK_COLOR;
-    ctx.fillText(spot.text, cx, cy);
+    const rects = signBoardRects(cx, cy, ctx.measureText(spot.text).width, fontSize, zoom);
+    drawSignBoard(
+      ctx,
+      spot.text,
+      rects,
+      colorMap.get(spot.label) ?? AREA_LABEL_FALLBACK_COLOR,
+      zoom,
+    );
   }
   ctx.restore();
 }
