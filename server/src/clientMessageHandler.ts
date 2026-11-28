@@ -38,9 +38,12 @@ import {
 } from './sessionArchive.js';
 import {
   defaultInspectIO,
+  defaultStopIO,
   type InspectIO,
   inspectSession,
   sharedSnapshots,
+  type StopIO,
+  stopSessionProcess,
 } from './sessionInspect.js';
 import { defaultTrashIO, MAX_TRASH, trashArchived, type TrashIO } from './sessionTrash.js';
 import type { PtySessionManager } from './terminal/ptySessionManager.js';
@@ -97,6 +100,8 @@ export interface ClientMessageContext {
   archiveIO?: ArchiveIO;
   /** Read-only look at a session before archiving it (mptl fork). */
   inspectIO?: InspectIO;
+  /** Stops one child of a session from the RAM panel (mptl fork). */
+  stopIO?: StopIO;
   /** Moves archived session history to the macOS Trash (mptl fork). */
   trashIO?: TrashIO;
   /** Quota, held permission prompts, notifications (mptl fork, Đ3). */
@@ -217,6 +222,10 @@ export function handleClientMessage(
 
     case 'inspectSession':
       handleInspectSession(msg, send, ctx);
+      break;
+
+    case 'stopSessionProcess':
+      handleStopSessionProcess(msg, send, ctx);
       break;
 
     case 'deleteArchived':
@@ -637,6 +646,39 @@ function handleInspectSession(
     .catch((err: unknown) => {
       console.error('[Pixel Agents] inspectSession failed:', err);
       send({ type: 'sessionInspection', id, ok: false });
+    });
+}
+
+/**
+ * mptl fork: stop ONE child process of a Claude session from the RAM panel,
+ * after anh confirmed it. The server re-reads `ps` and refuses anything that
+ * is no longer the process anh saw, an MCP server or what it started, the
+ * engine, or a launchd job (sessionInspect.stopSessionProcess). SIGTERM only.
+ */
+function handleStopSessionProcess(
+  msg: Record<string, unknown>,
+  send: WsSend,
+  ctx: ClientMessageContext,
+): void {
+  const id = msg.id as number;
+  const target = parseStopList([{ pid: msg.pid, start: msg.start }])?.[0];
+  const meta = ctx.store.get(id)?.sessionMeta;
+  const pid = typeof msg.pid === 'number' ? msg.pid : 0;
+  if (!target || meta?.provider !== 'claude' || !meta.pid) {
+    send({ type: 'sessionProcessStopped', id, pid, result: 'refused' });
+    return;
+  }
+  const sessionPid = meta.pid;
+  void stopSessionProcess(sessionPid, target, ctx.stopIO ?? defaultStopIO())
+    .catch((err: unknown) => {
+      console.error('[Pixel Agents] stopSessionProcess failed:', err);
+      return 'failed' as const;
+    })
+    .then((result) => {
+      console.log(
+        `[Pixel Agents] Stop child ${target.pid} of session pid ${sessionPid}: ${result}`,
+      );
+      send({ type: 'sessionProcessStopped', id, pid: target.pid, result });
     });
 }
 

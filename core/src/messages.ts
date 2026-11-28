@@ -30,6 +30,7 @@ export type ServerMessage =
   | SessionArchiveResult
   | SessionRestoreResult
   | SessionInspection
+  | SessionProcessStopped
   | ArchivedDeleteResult
   | QuotaStatus
   | PermissionRequests
@@ -89,6 +90,7 @@ export type ClientMessage =
   | ArchiveSession
   | RestoreSession
   | InspectSession
+  | StopSessionProcess
   | DeleteArchived
   | SetClaudeQuotaReader
   | DecidePermission
@@ -279,8 +281,10 @@ export interface SessionInspection {
   id: number;
   ok: boolean;
   processes?: SessionProcess[];
+  mcpProcesses?: SessionProcess[];
+  breakdown?: ProcessKindTotal[];
   mcpCount?: number;
-  git?: AnonymousSchema_116;
+  git?: AnonymousSchema_123;
   gitError?: string;
   lastPrompt?: string;
   lastReply?: string;
@@ -295,13 +299,43 @@ export interface SessionProcess {
   orphan: boolean;
   suggest: boolean;
   note?: string;
+  rss?: number;
+  kind?: ProcessKind;
+  elapsedMs?: number;
+  longRunning?: boolean;
 }
 
-export interface AnonymousSchema_116 {
+export type ProcessKind =
+  | 'engine'
+  | 'supabase'
+  | 'chromeDevtools'
+  | 'gitnexus'
+  | 'mcpOther'
+  | 'playwright'
+  | 'devServer'
+  | 'node'
+  | 'other';
+
+export interface ProcessKindTotal {
+  kind: ProcessKind;
+  bytes: number;
+  count: number;
+}
+
+export interface AnonymousSchema_123 {
   branch: string;
   changed: number;
   unpushed: number | null;
 }
+
+export interface SessionProcessStopped {
+  type: 'sessionProcessStopped';
+  id: number;
+  pid: number;
+  result: StopResult;
+}
+
+export type StopResult = 'stopped' | 'gone' | 'refused' | 'failed';
 
 export interface ArchivedDeleteResult {
   type: 'archivedDeleteResult';
@@ -683,10 +717,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_350[];
+  stop?: AnonymousSchema_360[];
 }
 
-export interface AnonymousSchema_350 {
+export interface AnonymousSchema_360 {
   pid: number;
   start: string;
 }
@@ -699,6 +733,13 @@ export interface RestoreSession {
 export interface InspectSession {
   type: 'inspectSession';
   id: number;
+}
+
+export interface StopSessionProcess {
+  type: 'stopSessionProcess';
+  id: number;
+  pid: number;
+  start: string;
 }
 
 export interface DeleteArchived {

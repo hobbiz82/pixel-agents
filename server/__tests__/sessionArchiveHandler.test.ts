@@ -272,6 +272,44 @@ describe('archiveSession / restoreSession messages', () => {
     expect(sent.some((m) => m.type === 'sessionInspection')).toBe(false);
   });
 
+  it('stops one child from the RAM panel, tokened office only, never without a Claude pid', async () => {
+    const T = 'Fri Oct 23 12:00:00 2026';
+    const asked: { session: number; pid: number }[] = [];
+    const stopIO = {
+      ps: async () =>
+        `  900  4242  1000 ${T} node /u/kho/scripts/x.mjs\n 4242     1  2000 ${START} claude`,
+      launchdPids: async () => 'PID\tStatus\tLabel\n',
+      signal: (pid: number) => asked.push({ session: 4242, pid }),
+    };
+    store.set(5, agent(5, 's1', { provider: 'claude', pid: 4242, status: 'busy' }));
+    store.set(6, agent(6, 'c1', { provider: 'codex' }));
+
+    dispatch({ type: 'stopSessionProcess', id: 5, pid: 900, start: T }, ctx({ stopIO }));
+    await settle();
+    expect(sent).toContainEqual({
+      type: 'sessionProcessStopped',
+      id: 5,
+      pid: 900,
+      result: 'stopped',
+    });
+    expect(asked).toEqual([{ session: 4242, pid: 900 }]);
+
+    sent = [];
+    dispatch({ type: 'stopSessionProcess', id: 6, pid: 900, start: T }, ctx({ stopIO }));
+    dispatch({ type: 'stopSessionProcess', id: 5, pid: 'x', start: T }, ctx({ stopIO }));
+    await settle();
+    expect(sent.map((m) => m.result)).toEqual(['refused', 'refused']);
+
+    sent = [];
+    dispatch(
+      { type: 'stopSessionProcess', id: 5, pid: 900, start: T },
+      ctx({ stopIO, privileged: false }),
+    );
+    await settle();
+    expect(sent.some((m) => m.type === 'sessionProcessStopped')).toBe(false);
+    expect(asked).toHaveLength(1);
+  });
+
   it('an unknown agent gets an inspection refusal', async () => {
     dispatch({ type: 'inspectSession', id: 77 });
     await settle();

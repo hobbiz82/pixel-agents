@@ -15,6 +15,7 @@ import { IntroBubble } from './components/IntroBubble.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
 import { PermissionCards } from './components/PermissionCards.js';
 import { QuotaPanel } from './components/QuotaPanel.js';
+import { SessionResourcesPanel } from './components/SessionResourcesPanel.js';
 import { SessionsModal } from './components/SessionsModal.js';
 import { SettingsModal } from './components/SettingsModal.js';
 import { TerminalDrawer } from './components/TerminalDrawer.js';
@@ -33,6 +34,7 @@ import { useIntroTour } from './hooks/useIntroTour.js';
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { useKeyboardViewport } from './hooks/useKeyboardViewport.js';
 import { browserStorage, useProjectOffice } from './hooks/useProjectOffice.js';
+import { useSessionResources } from './hooks/useSessionResources.js';
 import { useTerminalDrawer } from './hooks/useTerminalDrawer.js';
 import { MobileShell } from './mobile/MobileShell.js';
 import { useMobileShell } from './mobile/useMobileShell.js';
@@ -138,6 +140,7 @@ function App() {
     archivedSessions,
     archiveNotice,
     inspections,
+    processStop,
     startArchiveBatch,
     quota,
     heldPrompts,
@@ -206,6 +209,15 @@ function App() {
     useCallback((onChange: () => void) => getOfficeState().subscribeSelection(onChange), []),
     () => getOfficeState().selectedAgentId,
   );
+
+  // mptl fork: the selected Claude session's RAM panel (tokened office only).
+  const sessionResources = useSessionResources({
+    focusedAgentId,
+    readOnly: officeReadOnly,
+    getOfficeState,
+    inspections,
+    processStop,
+  });
 
   // Standalone only: every input here stays false/empty under VS Code. Owns the
   // active tab on both shells; the desktop-only bits (isOpen, width, resize)
@@ -1011,6 +1023,19 @@ function App() {
         onCancel={() => setArchivePlan(null)}
         onConfirm={confirmArchive}
       />
+      {sessionResources && !editor.isEditMode && (
+        <SessionResourcesPanel
+          key={sessionResources.agentId}
+          name={sessionResources.name}
+          status={sessionResources.status}
+          inspection={sessionResources.inspection}
+          notice={sessionResources.notice}
+          stopping={sessionResources.stopping}
+          onRefresh={sessionResources.refresh}
+          onStop={sessionResources.stop}
+          onClose={sessionResources.close}
+        />
+      )}
       {archiveNotice && noticeShown === archiveNotice.at && (
         <div
           role="status"

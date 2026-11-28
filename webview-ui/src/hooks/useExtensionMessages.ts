@@ -30,6 +30,15 @@ import {
   tallyDone,
 } from '../office/sessionArchive.js';
 import { deleteResultText, type Inspection, parseInspection } from '../office/sessionInspection.js';
+import type { StopResult } from '../office/sessionResources.js';
+
+/** mptl fork: the server's answer to one Dừng in the session RAM panel. */
+export interface ProcessStopOutcome {
+  id: number;
+  pid: number;
+  result: StopResult;
+  at: number;
+}
 import { setCarpetSprites } from '../office/sprites/carpetTiles.js';
 import { setPetTemplates } from '../office/sprites/petSpriteData.js';
 import { setCharacterTemplates } from '../office/sprites/spriteData.js';
@@ -178,6 +187,8 @@ interface ExtensionMessageState {
   archiveNotice: { ok: boolean; text: string; at: number } | null;
   /** mptl fork: latest inspection per agent (for the Lưu trữ confirm). */
   inspections: Record<number, Inspection>;
+  /** mptl fork: last Dừng outcome from the session RAM panel. */
+  processStop: ProcessStopOutcome | null;
   /** Call before sending a bulk archive: its results then show as one running count. */
   startArchiveBatch: (ids: number[]) => void;
   /** mptl fork (Đ3): Claude + Codex usage limits. */
@@ -267,6 +278,7 @@ export function useExtensionMessages(
     at: number;
   } | null>(null);
   const [inspections, setInspections] = useState<Record<number, Inspection>>({});
+  const [processStop, setProcessStop] = useState<ProcessStopOutcome | null>(null);
   // mptl fork: the bulk archive in flight, so its results add up to one notice.
   const batchRef = useRef<BulkTally | null>(null);
   const startArchiveBatch = useCallback((ids: number[]) => {
@@ -398,6 +410,14 @@ export function useExtensionMessages(
       if (msg.type === 'sessionInspection') {
         const insp = parseInspection(msg);
         if (insp) setInspections((prev) => ({ ...prev, [insp.id]: insp }));
+        return;
+      }
+
+      if (msg.type === 'sessionProcessStopped') {
+        const result = msg.result as StopResult;
+        if (typeof msg.id === 'number' && typeof msg.pid === 'number') {
+          setProcessStop({ id: msg.id, pid: msg.pid, result, at: Date.now() });
+        }
         return;
       }
 
@@ -1069,6 +1089,7 @@ export function useExtensionMessages(
     archivedSessions,
     archiveNotice,
     inspections,
+    processStop,
     startArchiveBatch,
     quota,
     heldPrompts,

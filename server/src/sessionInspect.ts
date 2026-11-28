@@ -12,10 +12,29 @@
  * verifyStopTargets re-checks, right before archiving, the processes anh
  * ticked: same pid AND same start time, still in the tree or still an orphan,
  * never launchd-run, never a claude process, never the session itself.
+ *
+ * The session RAM panel reads the same inspection: the session tree's RAM split
+ * by kind (engine, each MCP server, Playwright, dev server, node), every child
+ * with its RAM and run time, and stopSessionProcess stops ONE child after the
+ * same re-check (MCP servers and what they started are refused).
  */
 import { execFile } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import * as path from 'node:path';
+
+import { LONG_RUNNING_DEV_SERVER_MS, LONG_RUNNING_MS } from './constants.js';
+
+/** What a process is, for the RAM split. Derived here from the command line, which never leaves. */
+export type ProcessKind =
+  | 'engine'
+  | 'supabase'
+  | 'chromeDevtools'
+  | 'gitnexus'
+  | 'mcpOther'
+  | 'playwright'
+  | 'devServer'
+  | 'node'
+  | 'other';
 
 export interface PsRow {
   pid: number;
@@ -26,6 +45,9 @@ export interface PsRow {
   name: string;
   /** An MCP server (or a launcher of one). */
   mcp: boolean;
+  /** Resident memory in bytes; absent when `ps` was not asked for it. */
+  rss?: number;
+  kind: ProcessKind;
 }
 
 export interface SessionProcess {
@@ -40,7 +62,39 @@ export interface SessionProcess {
   /** Ticked by default in the confirm. */
   suggest: boolean;
   note?: string;
+  /** Resident memory in bytes. */
+  rss?: number;
+  kind: ProcessKind;
+  /** Time since it started. */
+  elapsedMs?: number;
+  /** Running far longer than its kind should (LONG_RUNNING_MS). */
+  longRunning: boolean;
 }
+
+export interface KindTotal {
+  kind: ProcessKind;
+  bytes: number;
+  count: number;
+}
+
+/** The kind of a command line. Order matters: the engine's flags name MCP tools. */
+export function processKind(args: string): ProcessKind {
+  if (/\/MacOS\/claude(\s|$)/.test(args) || /^(\S*\/)?claude(\s|$)/.test(args)) return 'engine';
+  if (/mcp-server-supabase|supabase-mcp/i.test(args)) return 'supabase';
+  if (/chrome-devtools-mcp/i.test(args)) return 'chromeDevtools';
+  if (/gitnexus/i.test(args)) return 'gitnexus';
+  if (/mcp/i.test(args)) return 'mcpOther';
+  if (/playwright|chrome-headless-shell|headless_shell|Chrome for Testing/i.test(args)) {
+    return 'playwright';
+  }
+  if (/(^|[\s/])(next|vite)(\s|$)|^next-server\b|webpack-dev-server/.test(args)) return 'devServer';
+  if (/^(\S*\/)?(node|npm|npx|pnpm|yarn|bun|tsx|deno)(\s|$)/.test(args)) return 'node';
+  return 'other';
+}
+
+const GENERIC: ReadonlySet<ProcessKind> = new Set(['node', 'other']);
+/** Kinds a generic wrapper (`npm run dev`, `zsh -c …`) takes from what it runs. */
+const ADOPTED: ReadonlySet<ProcessKind> = new Set(['playwright', 'devServer']);
 
 export interface GitState {
   branch: string;
@@ -52,7 +106,12 @@ export interface GitState {
 export type GitError = 'not_repo' | 'blocked' | 'failed';
 
 export interface SessionInspection {
+  /** Children that are not MCP servers, then orphans; the Lưu trữ confirm ticks from these. */
   processes: SessionProcess[];
+  /** MCP servers and what they started: shown, never stopped one by one. */
+  mcpProcesses: SessionProcess[];
+  /** RAM of the session tree (engine included, orphans not) by kind, largest first. */
+  breakdown: KindTotal[];
   mcpCount: number;
   git?: GitState;
   gitError?: GitError;
@@ -71,8 +130,8 @@ export interface InspectTarget {
 }
 
 export interface InspectIO {
-  /** `ps -axo pid=,ppid=,lstart=,args=` with TZ=UTC LC_ALL=C. The arguments are
-   *  only searched for "mcp" here and never leave this module. */
+  /** `ps -axo pid=,ppid=,rss=,lstart=,args=` with TZ=UTC LC_ALL=C. The arguments
+   *  are only classified here and never leave this module. */
   ps(): Promise<string>;
   /** `lsof -nP -iTCP -sTCP:LISTEN -Fpn`. */
   listening(): Promise<string>;
@@ -84,26 +143,33 @@ export interface InspectIO {
   cwds(pids: number[]): Promise<string>;
   git(cwd: string, args: string[]): Promise<string>;
   tail(file: string, bytes: number): Promise<string>;
+  /** Clock for run times; absent = Date.now. */
+  now?: () => number;
 }
 
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.+)$/;
+/** pid, ppid, optional rss (KiB), lstart, args. lstart opens with a weekday, so the rss column is unambiguous. */
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(?:(\d+)\s+)?(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.+)$/;
 
 export function parsePsRows(out: string): Map<number, PsRow> {
   const rows = new Map<number, PsRow>();
   for (const line of out.split('\n')) {
     const m = PS_LINE.exec(line);
     if (!m) continue;
-    const comm = m[4].trim();
-    rows.set(Number(m[1]), {
+    const comm = m[5].trim();
+    const kind = processKind(comm);
+    const row: PsRow = {
       pid: Number(m[1]),
       ppid: Number(m[2]),
-      start: m[3]
+      start: m[4]
         .split(/\s+/)
         .join(' ')
         .replace(/ (\d) /, '  $1 '),
       name: path.basename(comm.split(/\s+/)[0]),
-      mcp: /mcp/i.test(comm),
-    });
+      mcp: kind !== 'engine' && /mcp/i.test(comm),
+      kind,
+    };
+    if (m[3] !== undefined) row.rss = Number(m[3]) * 1024;
+    rows.set(row.pid, row);
   }
   return rows;
 }
@@ -291,12 +357,93 @@ function gitError(err: unknown): GitError {
   return 'failed';
 }
 
+interface TreeEntry {
+  row: PsRow;
+  kind: ProcessKind;
+  /** An MCP server, or started by one. */
+  underMcp: boolean;
+}
+
+/**
+ * The session's descendants in pre-order, each with the kind its RAM counts as:
+ * everything an MCP server started is that server's; a generic process takes the
+ * kind of a Playwright / dev-server parent, and a generic wrapper (`npm run dev`,
+ * `zsh -c …`) the kind of the first Playwright / dev-server process under it.
+ */
+function sessionTree(pid: number, rows: Map<number, PsRow>): TreeEntry[] {
+  const kids = children(rows);
+  const out: TreeEntry[] = [];
+  const index = new Map<number, number>();
+  const seen = new Set<number>([pid]);
+  const walk = (parent: number, parentKind: ProcessKind | null, mcpKind: ProcessKind | null) => {
+    for (const child of kids.get(parent) ?? []) {
+      if (seen.has(child)) continue;
+      seen.add(child);
+      const row = rows.get(child) as PsRow;
+      let kind: ProcessKind = row.kind;
+      let branchMcp = mcpKind;
+      if (mcpKind) kind = mcpKind;
+      else if (row.mcp) branchMcp = kind;
+      else if (GENERIC.has(kind) && parentKind && ADOPTED.has(parentKind)) kind = parentKind;
+      index.set(child, out.length);
+      out.push({ row, kind, underMcp: branchMcp !== null });
+      walk(child, kind, branchMcp);
+    }
+  };
+  walk(pid, null, null);
+  // Bottom-up: a generic wrapper adopts what it runs (deepest first, so chains resolve).
+  for (let i = out.length - 1; i >= 0; i--) {
+    const e = out[i];
+    if (e.underMcp || !GENERIC.has(e.kind)) continue;
+    for (const c of kids.get(e.row.pid) ?? []) {
+      const ci = index.get(c);
+      const ck = ci === undefined ? undefined : out[ci].kind;
+      if (ck && ADOPTED.has(ck)) {
+        e.kind = ck;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Display order of equal sizes; the panel shows largest first. */
+const KIND_ORDER: ProcessKind[] = [
+  'engine',
+  'supabase',
+  'chromeDevtools',
+  'gitnexus',
+  'mcpOther',
+  'playwright',
+  'devServer',
+  'node',
+  'other',
+];
+
+function breakdownOf(entries: { kind: ProcessKind; rss?: number }[]): KindTotal[] {
+  const by = new Map<ProcessKind, KindTotal>();
+  for (const e of entries) {
+    const t = by.get(e.kind) ?? { kind: e.kind, bytes: 0, count: 0 };
+    t.bytes += e.rss ?? 0;
+    t.count++;
+    by.set(e.kind, t);
+  }
+  return [...by.values()].sort(
+    (a, b) => b.bytes - a.bytes || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
+  );
+}
+
+function isLongRunning(kind: ProcessKind, underMcp: boolean, elapsedMs: number): boolean {
+  if (underMcp || kind === 'engine') return false;
+  return elapsedMs >= (kind === 'devServer' ? LONG_RUNNING_DEV_SERVER_MS : LONG_RUNNING_MS);
+}
+
 async function sessionProcesses(
   pid: number,
   cwd: string | undefined,
   otherCwds: string[],
   io: InspectIO,
-): Promise<{ processes: SessionProcess[]; mcpCount: number }> {
+): Promise<Omit<SessionInspection, 'git' | 'gitError' | 'lastPrompt' | 'lastReply'>> {
   const [psOut, listenOut, estOut, launchdOut] = await Promise.all([
     io.ps(),
     io.listening().catch(() => ''),
@@ -305,22 +452,25 @@ async function sessionProcesses(
   ]);
   const rows = parsePsRows(psOut);
   const session = rows.get(pid);
-  if (!session) return { processes: [], mcpCount: 0 };
-  const kids = children(rows);
+  if (!session) return { processes: [], mcpProcesses: [], breakdown: [], mcpCount: 0 };
   const ports = parseLsofPorts(listenOut);
   const conns = countByPid(estOut);
   const managed = managedSet(rows, parseLaunchctl(launchdOut));
+  const now = (io.now ?? Date.now)();
 
-  let mcpCount = 0;
-  const tree = subtree(pid, kids, (p) => {
-    if (rows.get(p)?.mcp) {
-      mcpCount++;
-      return true;
-    }
-    return false;
-  });
-  const describe = (r: PsRow, orphan: boolean, ambiguous: boolean): SessionProcess => {
+  const tree = sessionTree(pid, rows).filter((e) => e.row.name !== 'ps');
+  const parentUnderMcp = new Set(tree.filter((e) => e.underMcp).map((e) => e.row.pid));
+  const mcpCount = tree.filter((e) => e.underMcp && !parentUnderMcp.has(e.row.ppid)).length;
+  const describe = (
+    r: PsRow,
+    kind: ProcessKind,
+    underMcp: boolean,
+    orphan: boolean,
+    ambiguous: boolean,
+  ): SessionProcess => {
     const inbound = conns.get(r.pid) ?? 0;
+    const started = startMs(r.start);
+    const elapsedMs = Number.isFinite(started) ? Math.max(now - started, 0) : undefined;
     const p: SessionProcess = {
       pid: r.pid,
       start: r.start,
@@ -329,15 +479,25 @@ async function sessionProcesses(
       inbound,
       orphan,
       suggest: inbound === 0 && !ambiguous,
+      kind,
+      longRunning: elapsedMs !== undefined && isLongRunning(kind, underMcp, elapsedMs),
     };
+    if (r.rss !== undefined) p.rss = r.rss;
+    if (elapsedMs !== undefined) p.elapsedMs = elapsedMs;
     if (inbound > 0) p.note = 'Đang có kết nối';
     else if (ambiguous) p.note = 'Có thể của phiên khác cùng thư mục';
     return p;
   };
   const processes = tree
-    .map((p) => rows.get(p) as PsRow)
-    .filter((r) => r.name !== 'ps')
-    .map((r) => describe(r, false, false));
+    .filter((e) => !e.underMcp)
+    .map((e) => describe(e.row, e.kind, false, false, false));
+  const mcpProcesses = tree
+    .filter((e) => e.underMcp)
+    .map((e) => ({ ...describe(e.row, e.kind, true, false, false), suggest: false }));
+  const breakdown = breakdownOf([
+    { kind: 'engine', rss: session.rss },
+    ...tree.map((e) => ({ kind: e.kind, rss: e.row.rss })),
+  ]);
 
   if (cwd) {
     const since = startMs(session.start);
@@ -355,25 +515,24 @@ async function sessionProcesses(
         const dir = where.get(r.pid);
         if (!dir || !inside(dir, cwd)) continue;
         const ambiguous = otherCwds.some((o) => inside(dir, o));
-        processes.push(describe(r, true, ambiguous));
+        processes.push(describe(r, r.kind, r.mcp, true, ambiguous));
       }
     }
   }
-  return { processes, mcpCount };
+  return { processes, mcpProcesses, breakdown, mcpCount };
 }
 
 export async function inspectSession(
   target: InspectTarget,
   io: InspectIO,
 ): Promise<SessionInspection> {
-  const out: SessionInspection = { processes: [], mcpCount: 0 };
+  const out: SessionInspection = { processes: [], mcpProcesses: [], breakdown: [], mcpCount: 0 };
   const work: Promise<void>[] = [];
   if (target.provider === 'claude' && target.pid) {
     work.push(
       sessionProcesses(target.pid, target.cwd, target.otherCwds, io).then(
         (r) => {
-          out.processes = r.processes;
-          out.mcpCount = r.mcpCount;
+          Object.assign(out, r);
         },
         () => undefined,
       ),
@@ -417,11 +576,71 @@ export function verifyStopTargets(
   for (const { pid, start } of picked) {
     const r = ctx.rows.get(pid);
     if (!r || pid === ctx.sessionPid || normStart(r.start) !== normStart(start)) continue;
-    if (managed.has(pid) || /claude/i.test(r.name)) continue;
+    // name alone misses an engine under "Application Support/…" (its first word is "Application")
+    if (managed.has(pid) || /claude/i.test(r.name) || r.kind === 'engine') continue;
     if (!tree.has(pid) && r.ppid !== 1) continue;
     if (!ok.includes(pid)) ok.push(pid);
   }
   return ok;
+}
+
+/** The process or one of its parents (up to the session) is an MCP server. */
+function inMcpBranch(pid: number, sessionPid: number, rows: Map<number, PsRow>): boolean {
+  const seen = new Set<number>();
+  let p: number | undefined = pid;
+  while (p !== undefined && p !== sessionPid && p > 1 && !seen.has(p)) {
+    seen.add(p);
+    const r = rows.get(p);
+    if (!r) return false;
+    if (r.mcp) return true;
+    p = r.ppid;
+  }
+  return false;
+}
+
+export type StopResult = 'stopped' | 'gone' | 'refused' | 'failed';
+
+export interface StopIO {
+  ps(): Promise<string>;
+  launchdPids(): Promise<string>;
+  /** SIGTERM; throws when the process cannot be signalled. */
+  signal(pid: number): void;
+}
+
+/**
+ * Stop ONE child of a session from the RAM panel: a fresh `ps`, the same checks
+ * as archive (verifyStopTargets), and MCP servers plus what they started are
+ * refused (they end with the session; archive it instead). SIGTERM only.
+ */
+export async function stopSessionProcess(
+  sessionPid: number,
+  target: { pid: number; start: string },
+  io: StopIO,
+): Promise<StopResult> {
+  const [psOut, launchdOut] = await Promise.all([io.ps(), io.launchdPids()]);
+  const rows = parsePsRows(psOut);
+  const r = rows.get(target.pid);
+  if (!r || normStart(r.start) !== normStart(target.start)) return 'gone';
+  if (inMcpBranch(target.pid, sessionPid, rows)) return 'refused';
+  const ok = verifyStopTargets([target], { sessionPid, rows, launchd: parseLaunchctl(launchdOut) });
+  if (ok.length === 0) return 'refused';
+  try {
+    io.signal(target.pid);
+  } catch {
+    return 'failed';
+  }
+  return 'stopped';
+}
+
+export function defaultStopIO(): StopIO {
+  const inspect = defaultInspectIO();
+  return {
+    ps: inspect.ps,
+    launchdPids: inspect.launchdPids,
+    signal: (pid) => {
+      process.kill(pid, 'SIGTERM');
+    },
+  };
 }
 
 function run(file: string, args: string[], cwd?: string): Promise<string> {
@@ -476,7 +695,7 @@ export function sharedSnapshots(
 
 export function defaultInspectIO(): InspectIO {
   return {
-    ps: () => run('ps', ['-axo', 'pid=,ppid=,lstart=,args=']),
+    ps: () => run('ps', ['-axo', 'pid=,ppid=,rss=,lstart=,args=']),
     // lsof exits 1 when nothing matches: that is an empty answer, not an error.
     listening: () => run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn']).catch(() => ''),
     established: () => run('lsof', ['-nP', '-iTCP', '-sTCP:ESTABLISHED', '-Fpn']).catch(() => ''),

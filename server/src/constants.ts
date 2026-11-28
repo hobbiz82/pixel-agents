@@ -174,3 +174,10 @@ export const PALETTE_COUNT = 6;
  *  clientMessageHandler to guard saveAgentSeats payloads from a remote or
  *  hand-edited source corrupting the stored values with out-of-range values. */
 export const HUE_SHIFT_MAX_DEG = 360;
+
+// ── Session processes (mptl fork) ───────────────────────────
+/** A child of a session (test run, script, browser) running this long is marked
+ *  in the session's RAM panel. MCP servers live as long as the session: never marked. */
+export const LONG_RUNNING_MS = 2 * 3_600_000;
+/** A dev server is meant to stay up: marked only after a day. */
+export const LONG_RUNNING_DEV_SERVER_MS = 24 * 3_600_000;
