@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 
 import { isSoundEnabled, setSoundEnabled } from '../notificationSound.js';
+import { applyOfficeStyle, getOfficeStyle } from '../officeStyle.js';
 import { isBrowserRuntime } from '../runtime.js';
 import { transport } from '../transport/index.js';
 import { getUiFontMode } from '../uiFont.js';
@@ -87,6 +88,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [soundLocal, setSoundLocal] = useState(isSoundEnabled);
   const [uiFontLocal, setUiFontLocal] = useState(getUiFontMode);
+  const [officeStyleLocal, setOfficeStyleLocal] = useState(getOfficeStyle);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [assetDirDraft, setAssetDirDraft] = useState('');
 
@@ -206,6 +208,17 @@ export function SettingsModal({
           const next = uiFontLocal === 'clear' ? 'pixel' : 'clear';
           applyUiFontMode(next);
           setUiFontLocal(next);
+        }}
+      />
+      {/* mptl fork (Q11): code-drawn cartoon office instead of pixel art. Kept
+          in this browser only; the layout editor still shows pixel art. */}
+      <Checkbox
+        label="Văn phòng cartoon"
+        checked={officeStyleLocal === 'cartoon'}
+        onChange={() => {
+          const next = officeStyleLocal === 'cartoon' ? 'pixel' : 'cartoon';
+          applyOfficeStyle(next);
+          setOfficeStyleLocal(next);
         }}
       />
       <Checkbox

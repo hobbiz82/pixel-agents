@@ -146,6 +146,13 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
         renderer.ts                  Canvas: tiles, z-sorted entities, overlays, edit UI
         matrixEffect.ts              Spawn/despawn digital rain (drawing only)
         matrixEffectState.ts         Effect state: startMatrixEffect/advanceMatrixEffect (DOM-free)
+      cartoon/                       mptl fork (Q11): code-drawn cartoon office, chosen per browser (src/officeStyle.ts; pixel while editing)
+        furnitureKinds.ts            Catalog type → drawing + orientation + on/off (pure, every bundled asset tested)
+        characterPose.ts             Facing/action/bob/arm, shirt colour from palette+hue, spawn scale (pure)
+        colors.ts                    shade, tile colour (median/mean of the pixel tile), item colour tint (pure)
+        tiles.ts                     Floor planks, carpets, wall instances (same zY as pixel walls)
+        furniture.ts                 One drawer per furniture kind + walls, cached per type+colour+zoom
+        characters.ts                Chibi characters + pets, drawn per frame at screen resolution
       components/
         OfficeCanvas.tsx             Canvas, resize, DPR, mouse hit-testing, drag-to-move
         useCanvasTouchGestures.ts    Touch pan / pinch zoom / tap on the canvas

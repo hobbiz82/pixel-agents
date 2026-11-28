@@ -94,7 +94,14 @@ export function layoutToFurnitureInstances(furniture: PlacedFurniture[]): Furnit
       }
     }
 
-    instances.push({ sprite, x, y, zY, ...(mirrored ? { mirrored: true } : {}) });
+    // mptl fork (Q11): what the cartoon office needs to draw this item.
+    const look = {
+      type: item.type,
+      footprintW: entry.footprintW,
+      footprintH: entry.footprintH,
+      ...(item.color ? { color: item.color } : {}),
+    };
+    instances.push({ sprite, x, y, zY, ...(mirrored ? { mirrored: true } : {}), look });
   }
   return instances;
 }
