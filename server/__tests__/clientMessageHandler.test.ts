@@ -908,6 +908,29 @@ describe('clientMessageHandler: standalone terminal control plane', () => {
     expect(settings?.bypassPermissions).toBe(true);
   });
 
+  // mptl fork (Q5): the toolbar badge shows version + commit, and the page can
+  // only learn the commit from the server it is talking to.
+  it('webviewReady names the running build in settingsLoaded', () => {
+    const before = {
+      sha: process.env.PIXEL_AGENTS_SHA,
+      time: process.env.PIXEL_AGENTS_BUILD_TIME,
+    };
+    process.env.PIXEL_AGENTS_SHA = 'abc1234';
+    process.env.PIXEL_AGENTS_BUILD_TIME = '2026-11-28T14:05:00.000Z';
+    try {
+      dispatch({ type: 'webviewReady' }, ctx());
+
+      const settings = sent.find((m) => m.type === 'settingsLoaded');
+      expect(settings?.buildSha).toBe('abc1234');
+      expect(settings?.buildTime).toBe('2026-11-28T14:05:00.000Z');
+    } finally {
+      if (before.sha === undefined) delete process.env.PIXEL_AGENTS_SHA;
+      else process.env.PIXEL_AGENTS_SHA = before.sha;
+      if (before.time === undefined) delete process.env.PIXEL_AGENTS_BUILD_TIME;
+      else process.env.PIXEL_AGENTS_BUILD_TIME = before.time;
+    }
+  });
+
   // ── webviewReady: the host's own Directory ───────────────────
 
   it('webviewReady lists no host Directory while Show Start Directory is off (the default)', () => {

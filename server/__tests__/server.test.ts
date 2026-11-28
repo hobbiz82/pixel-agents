@@ -84,6 +84,39 @@ describe('PixelAgentsServer', () => {
     expect(body.pid).toBe(process.pid);
   });
 
+  // 2b. mptl fork (Q5): health names the build, so "which commit is running?"
+  // has one answer that needs neither the page nor the install folder.
+  it('health endpoint names the running build: version, sha and build time', async () => {
+    vi.stubEnv('PIXEL_AGENTS_VERSION', '9.8.7');
+    vi.stubEnv('PIXEL_AGENTS_SHA', 'abc1234');
+    vi.stubEnv('PIXEL_AGENTS_BUILD_TIME', '2026-11-28T14:05:00.000Z');
+    try {
+      const config = await server.start();
+      const res = await fetch(`http://127.0.0.1:${config.port}/api/health`);
+      expect(await res.json()).toMatchObject({
+        version: '9.8.7',
+        sha: 'abc1234',
+        buildTime: '2026-11-28T14:05:00.000Z',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // An unstamped run (source under vitest, a build outside a git checkout)
+  // says so with empty strings rather than dropping the keys or inventing a sha.
+  it('health endpoint reports an unstamped build as empty strings', async () => {
+    vi.stubEnv('PIXEL_AGENTS_SHA', undefined);
+    vi.stubEnv('PIXEL_AGENTS_BUILD_TIME', undefined);
+    try {
+      const config = await server.start();
+      const res = await fetch(`http://127.0.0.1:${config.port}/api/health`);
+      expect(await res.json()).toMatchObject({ sha: '', buildTime: '' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   // 3. Hook endpoint requires auth
   it('hook endpoint returns 401 without auth', async () => {
     const config = await server.start();

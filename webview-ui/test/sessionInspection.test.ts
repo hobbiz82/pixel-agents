@@ -89,6 +89,8 @@ describe('processLabel and defaultStops', () => {
     inbound: 0,
     orphan: false,
     suggest: true,
+    kind: 'node' as const,
+    longRunning: false,
     ...over,
   });
 

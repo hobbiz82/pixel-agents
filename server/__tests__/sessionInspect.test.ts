@@ -28,7 +28,14 @@ describe('parsePsRows', () => {
         'garbage',
       ].join('\n'),
     );
-    expect(rows.get(100)).toEqual({ pid: 100, ppid: 1, start: START, name: 'claude', mcp: false });
+    expect(rows.get(100)).toEqual({
+      pid: 100,
+      ppid: 1,
+      start: START,
+      name: 'claude',
+      mcp: false,
+      kind: 'engine',
+    });
     expect(rows.get(200)).toMatchObject({ name: 'npm', mcp: true });
     expect(rows.size).toBe(2);
   });

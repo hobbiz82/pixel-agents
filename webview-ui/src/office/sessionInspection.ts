@@ -14,6 +14,35 @@ export interface InspectedProcess {
   orphan: boolean;
   suggest: boolean;
   note?: string;
+  /** Resident memory in bytes. */
+  rss?: number;
+  kind: ProcessKind;
+  elapsedMs?: number;
+  /** Running far longer than its kind should (server's LONG_RUNNING_MS). */
+  longRunning: boolean;
+}
+
+export const PROCESS_KINDS = [
+  'engine',
+  'supabase',
+  'chromeDevtools',
+  'gitnexus',
+  'mcpOther',
+  'playwright',
+  'devServer',
+  'node',
+  'other',
+] as const;
+export type ProcessKind = (typeof PROCESS_KINDS)[number];
+
+export interface KindTotal {
+  kind: ProcessKind;
+  bytes: number;
+  count: number;
+}
+
+function kindOf(v: unknown): ProcessKind {
+  return (PROCESS_KINDS as readonly unknown[]).includes(v) ? (v as ProcessKind) : 'other';
 }
 
 export interface GitState {
@@ -26,6 +55,10 @@ export interface Inspection {
   id: number;
   ok: boolean;
   processes: InspectedProcess[];
+  /** MCP servers and what they started: shown in the RAM panel, never stopped one by one. */
+  mcpProcesses: InspectedProcess[];
+  /** RAM of the session tree by kind, largest first. */
+  breakdown: KindTotal[];
   mcpCount: number;
   git?: GitState;
   gitError?: string;
@@ -47,9 +80,31 @@ function parseProcess(v: unknown): InspectedProcess | null {
     inbound: isNum(r.inbound) ? r.inbound : 0,
     orphan: r.orphan === true,
     suggest: r.suggest === true,
+    kind: kindOf(r.kind),
+    longRunning: r.longRunning === true,
   };
   if (typeof r.note === 'string') p.note = r.note;
+  if (isNum(r.rss)) p.rss = r.rss;
+  if (isNum(r.elapsedMs)) p.elapsedMs = r.elapsedMs;
   return p;
+}
+
+function parseProcesses(v: unknown): InspectedProcess[] {
+  return Array.isArray(v)
+    ? v.map(parseProcess).filter((p): p is InspectedProcess => p !== null)
+    : [];
+}
+
+function parseBreakdown(v: unknown): KindTotal[] {
+  if (!Array.isArray(v)) return [];
+  const out: KindTotal[] = [];
+  for (const t of v) {
+    if (!t || typeof t !== 'object') continue;
+    const r = t as Record<string, unknown>;
+    if (!isNum(r.bytes) || !isNum(r.count)) continue;
+    out.push({ kind: kindOf(r.kind), bytes: r.bytes, count: r.count });
+  }
+  return out;
 }
 
 export function parseInspection(msg: Record<string, unknown>): Inspection | null {
@@ -57,9 +112,9 @@ export function parseInspection(msg: Record<string, unknown>): Inspection | null
   const out: Inspection = {
     id: msg.id,
     ok: msg.ok === true,
-    processes: Array.isArray(msg.processes)
-      ? msg.processes.map(parseProcess).filter((p): p is InspectedProcess => p !== null)
-      : [],
+    processes: parseProcesses(msg.processes),
+    mcpProcesses: parseProcesses(msg.mcpProcesses),
+    breakdown: parseBreakdown(msg.breakdown),
     mcpCount: isNum(msg.mcpCount) ? msg.mcpCount : 0,
   };
   const g = msg.git as Record<string, unknown> | undefined;

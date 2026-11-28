@@ -107,6 +107,7 @@ components:
         - $ref: '#/components/schemas/SessionArchiveResult'
         - $ref: '#/components/schemas/SessionRestoreResult'
         - $ref: '#/components/schemas/SessionInspection'
+        - $ref: '#/components/schemas/SessionProcessStopped'
         - $ref: '#/components/schemas/ArchivedDeleteResult'
         # Quota · approvals · notifications (mptl fork, Đ3)
         - $ref: '#/components/schemas/QuotaStatus'
@@ -174,6 +175,7 @@ components:
         - $ref: '#/components/schemas/ArchiveSession'
         - $ref: '#/components/schemas/RestoreSession'
         - $ref: '#/components/schemas/InspectSession'
+        - $ref: '#/components/schemas/StopSessionProcess'
         - $ref: '#/components/schemas/DeleteArchived'
         - $ref: '#/components/schemas/SetClaudeQuotaReader'
         - $ref: '#/components/schemas/DecidePermission'
@@ -813,6 +815,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SessionProcess'
+        mcpProcesses:
+          description: MCP servers and what they started (shown with RAM, never stopped one by one).
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionProcess'
+        breakdown:
+          description: RAM of the session tree (engine included, orphans not) by process kind, largest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessKindTotal'
         mcpCount:
           type: integer
         git:
@@ -857,6 +869,60 @@ components:
           type: boolean
         note:
           type: string
+        rss:
+          description: Resident memory in bytes.
+          type: integer
+        kind:
+          $ref: '#/components/schemas/ProcessKind'
+        elapsedMs:
+          description: Time since the process started.
+          type: integer
+        longRunning:
+          description: Running far longer than its kind should (a test run for hours).
+          type: boolean
+
+    ProcessKind:
+      description: mptl fork. What a process is, for the session RAM split (derived server side from its command line, which never leaves the server).
+      type: string
+      enum:
+        [engine, supabase, chromeDevtools, gitnexus, mcpOther, playwright, devServer, node, other]
+
+    ProcessKindTotal:
+      description: mptl fork. RAM of one process kind inside a session tree.
+      type: object
+      additionalProperties: false
+      required: [kind, bytes, count]
+      properties:
+        kind:
+          $ref: '#/components/schemas/ProcessKind'
+        bytes:
+          type: integer
+        count:
+          type: integer
+
+    SessionProcessStopped:
+      description: |
+        mptl fork. Reply to stopSessionProcess, to the asking client only.
+        stopped = SIGTERM sent; gone = no longer the process anh saw; refused =
+        an MCP server or what it started, the engine, a launchd job, or outside
+        the session; failed = the signal could not be sent.
+      type: object
+      additionalProperties: false
+      required: [type, id, pid, result]
+      properties:
+        type:
+          const: sessionProcessStopped
+        id:
+          type: integer
+        pid:
+          type: integer
+        result:
+          $ref: '#/components/schemas/StopResult'
+
+    StopResult:
+      description: mptl fork. Outcome of stopSessionProcess.
+      type: string
+      enum: [stopped, gone, refused, failed]
 
     ArchivedDeleteResult:
       description: |
@@ -1108,6 +1174,15 @@ components:
           type: string
         extensionVersion:
           type: string
+        buildSha:
+          type: string
+          description: >-
+            mptl fork. Short commit the running bundle was built from, with
+            `+dirty` when that checkout had uncommitted changes. Empty when the
+            build carries no stamp; absent from a host that does not send it.
+        buildTime:
+          type: string
+          description: mptl fork. ISO time the running bundle was built; empty when unstamped.
         watchAllSessions:
           type: boolean
         alwaysShowLabels:
@@ -1797,6 +1872,24 @@ components:
           const: inspectSession
         id:
           type: integer
+
+    StopSessionProcess:
+      description: |
+        mptl fork. Stop ONE child process of a Claude session (from the session
+        RAM panel, after a confirm). pid + start come from sessionInspection and
+        are re-checked server side; SIGTERM only.
+      type: object
+      additionalProperties: false
+      required: [type, id, pid, start]
+      properties:
+        type:
+          const: stopSessionProcess
+        id:
+          type: integer
+        pid:
+          type: integer
+        start:
+          type: string
 
     DeleteArchived:
       description: |

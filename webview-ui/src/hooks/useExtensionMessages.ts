@@ -30,6 +30,15 @@ import {
   tallyDone,
 } from '../office/sessionArchive.js';
 import { deleteResultText, type Inspection, parseInspection } from '../office/sessionInspection.js';
+import type { StopResult } from '../office/sessionResources.js';
+
+/** mptl fork: the server's answer to one Dừng in the session RAM panel. */
+export interface ProcessStopOutcome {
+  id: number;
+  pid: number;
+  result: StopResult;
+  at: number;
+}
 import { setCarpetSprites } from '../office/sprites/carpetTiles.js';
 import { setPetTemplates } from '../office/sprites/petSpriteData.js';
 import { setCharacterTemplates } from '../office/sprites/spriteData.js';
@@ -137,6 +146,9 @@ interface ExtensionMessageState {
   externalAssetDirectories: string[];
   lastSeenVersion: string;
   extensionVersion: string;
+  /** mptl fork (Q5): commit + build time of the server's bundle ('' when unstamped). */
+  buildSha: string;
+  buildTime: string;
   watchAllSessions: boolean;
   setWatchAllSessions: (v: boolean) => void;
   alwaysShowLabels: boolean;
@@ -178,6 +190,8 @@ interface ExtensionMessageState {
   archiveNotice: { ok: boolean; text: string; at: number } | null;
   /** mptl fork: latest inspection per agent (for the Lưu trữ confirm). */
   inspections: Record<number, Inspection>;
+  /** mptl fork: last Dừng outcome from the session RAM panel. */
+  processStop: ProcessStopOutcome | null;
   /** Call before sending a bulk archive: its results then show as one running count. */
   startArchiveBatch: (ids: number[]) => void;
   /** mptl fork (Đ3): Claude + Codex usage limits. */
@@ -237,6 +251,8 @@ export function useExtensionMessages(
   const [externalAssetDirectories, setExternalAssetDirectories] = useState<string[]>([]);
   const [lastSeenVersion, setLastSeenVersion] = useState('');
   const [extensionVersion, setExtensionVersion] = useState('');
+  const [buildSha, setBuildSha] = useState('');
+  const [buildTime, setBuildTime] = useState('');
   const [watchAllSessions, setWatchAllSessions] = useState(false);
   const [alwaysShowLabels, setAlwaysShowLabels] = useState(false);
   const [ghostHeadlessAgents, setGhostHeadlessAgentsState] = useState(false);
@@ -267,6 +283,7 @@ export function useExtensionMessages(
     at: number;
   } | null>(null);
   const [inspections, setInspections] = useState<Record<number, Inspection>>({});
+  const [processStop, setProcessStop] = useState<ProcessStopOutcome | null>(null);
   // mptl fork: the bulk archive in flight, so its results add up to one notice.
   const batchRef = useRef<BulkTally | null>(null);
   const startArchiveBatch = useCallback((ids: number[]) => {
@@ -398,6 +415,14 @@ export function useExtensionMessages(
       if (msg.type === 'sessionInspection') {
         const insp = parseInspection(msg);
         if (insp) setInspections((prev) => ({ ...prev, [insp.id]: insp }));
+        return;
+      }
+
+      if (msg.type === 'sessionProcessStopped') {
+        const result = msg.result as StopResult;
+        if (typeof msg.id === 'number' && typeof msg.pid === 'number') {
+          setProcessStop({ id: msg.id, pid: msg.pid, result, at: Date.now() });
+        }
         return;
       }
 
@@ -913,6 +938,8 @@ export function useExtensionMessages(
         if (typeof msg.extensionVersion === 'string') {
           setExtensionVersion(msg.extensionVersion as string);
         }
+        if (typeof msg.buildSha === 'string') setBuildSha(msg.buildSha);
+        if (typeof msg.buildTime === 'string') setBuildTime(msg.buildTime);
       } else if (msg.type === 'bypassPermissionsUpdated') {
         // Another office (or this one) changed the host's posture: every launch
         // uses it, so the Settings toggle must show it.
@@ -1035,6 +1062,8 @@ export function useExtensionMessages(
     externalAssetDirectories,
     lastSeenVersion,
     extensionVersion,
+    buildSha,
+    buildTime,
     watchAllSessions,
     setWatchAllSessions,
     alwaysShowLabels,
@@ -1069,6 +1098,7 @@ export function useExtensionMessages(
     archivedSessions,
     archiveNotice,
     inspections,
+    processStop,
     startArchiveBatch,
     quota,
     heldPrompts,
