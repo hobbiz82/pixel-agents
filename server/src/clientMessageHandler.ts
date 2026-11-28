@@ -25,6 +25,7 @@ import {
 import { collectDirectorySuggestions } from './directorySuggestions.js';
 import { hostDirectory } from './hostDirectory.js';
 import { readLayoutFromFile, writeLayoutToFile } from './layoutPersistence.js';
+import { sendPastSessions } from './pastSessions.js';
 import type { ConsentEffects } from './providers/hook/consentExecutor.js';
 import { applyConsentChoice } from './providers/hook/consentExecutor.js';
 import { hooksConsentRequest } from './providers/hook/consentGate.js';
@@ -231,6 +232,10 @@ export function handleClientMessage(
 
     case 'deleteArchived':
       handleDeleteArchived(msg, send, ctx);
+      break;
+
+    case 'requestPastSessions':
+      void sendPastSessions(send, ctx.store, ctx.archiveIO);
       break;
 
     // ── mptl fork (Đ3): quota · approvals · notifications ──

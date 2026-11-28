@@ -57,7 +57,8 @@ export type ServerMessage =
   | TerminalAvailability
   | TerminalSessionOpened
   | TerminalSessionClosed
-  | AgentDiagnostics;
+  | AgentDiagnostics
+  | PastSessions;
 
 export type ClientMessage =
   | WebviewReady
@@ -95,7 +96,8 @@ export type ClientMessage =
   | SetClaudeQuotaReader
   | DecidePermission
   | SetAssistSettings
-  | PageVisibility;
+  | PageVisibility
+  | RequestPastSessions;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -575,6 +577,26 @@ export interface AgentDiagnostics {
   agents: Record<string, any>[];
 }
 
+export interface PastSessions {
+  type: 'pastSessions';
+  sessions: PastSessionEntry[];
+  total: number;
+  failed?: boolean;
+}
+
+export interface PastSessionEntry {
+  sessionId: string;
+  title?: string;
+  lastPrompt?: string;
+  cwd?: string;
+  project?: string;
+  folder?: string;
+  lastActivity?: number;
+  updatedAt: number;
+  sizeBytes: number;
+  archived: boolean;
+}
+
 export interface WebviewReady {
   type: 'webviewReady';
 }
@@ -719,10 +741,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_362[];
+  stop?: AnonymousSchema_376[];
 }
 
-export interface AnonymousSchema_362 {
+export interface AnonymousSchema_376 {
   pid: number;
   start: string;
 }
@@ -771,4 +793,8 @@ export interface SetAssistSettings {
 export interface PageVisibility {
   type: 'pageVisibility';
   visible: boolean;
+}
+
+export interface RequestPastSessions {
+  type: 'requestPastSessions';
 }

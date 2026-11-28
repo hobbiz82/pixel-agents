@@ -1,14 +1,31 @@
 /**
  * mptl fork: filter, sort, group and saved views for the "Phiên" table.
- * Pure: rows come from buildSessionRows; the component keeps the query in
- * state and remembers it per browser (sessionTableStore.ts).
+ * Pure: rows come from buildSessionRows (live tab) or toPastRows (ended tab);
+ * the component keeps the query in state and remembers it per browser and
+ * per tab (sessionTableStore.ts).
  */
-import type { RowStatus, SessionRow } from './sessionRows.js';
+import type { RowStatus } from './sessionRows.js';
 
-export type SortKey = 'default' | 'name' | 'tool' | 'project' | 'idle' | 'ram' | 'status';
+export type SortKey = 'default' | 'name' | 'tool' | 'project' | 'idle' | 'ram' | 'status' | 'size';
 export type SortDir = 'asc' | 'desc';
 type Provider = 'claude' | 'codex';
 type FilterStatus = Exclude<RowStatus, 'unknown'>;
+
+/** What the table model reads of a row: a live SessionRow or an ended PastRow. */
+export interface TableRow {
+  name: string;
+  folder: string;
+  project: string;
+  providerId: Provider | undefined;
+  status: RowStatus;
+  /** Live: how long it has been idle. Ended: how long ago it last did anything. */
+  idleMs: number | null;
+  rssBytes: number | null;
+  /** Transcript size on disk (ended sessions). */
+  sizeBytes?: number | null;
+  /** More text the search box looks in (an ended session's last prompt). */
+  searchText?: string;
+}
 
 export interface TableQuery {
   /** Empty = every tool. */
@@ -21,7 +38,8 @@ export interface TableQuery {
   projects: string[];
   /** Sessions picked by name in the dropdown; empty = every name. */
   names: string[];
-  /** Free text over name, folder and project; case and marks ignored. */
+  /** Free text over name, folder, project (and an ended session's last
+   *  prompt); case and marks ignored. */
   search: string;
   sort: SortKey;
   dir: SortDir;
@@ -72,12 +90,32 @@ export const PRESETS: Preset[] = [
   },
 ];
 
+/** The ended tab's "how old" steps; they filter `idleMs` like IDLE_STEPS. */
+export const AGE_STEPS: { label: string; ms: number | null }[] = [
+  { label: 'Mọi thời gian', ms: null },
+  { label: 'Cũ ≥ 1 ngày', ms: DAY },
+  { label: 'Cũ ≥ 7 ngày', ms: 7 * DAY },
+  { label: 'Cũ ≥ 30 ngày', ms: 30 * DAY },
+  { label: 'Cũ ≥ 90 ngày', ms: 90 * DAY },
+];
+
+/** Presets of the ended tab (sessions no character runs any more). */
+export const PAST_PRESETS: Preset[] = [
+  { id: 'all', label: 'Tất cả', query: DEFAULT_QUERY },
+  {
+    id: 'old30',
+    label: 'Cũ ≥ 30 ngày',
+    query: { ...DEFAULT_QUERY, idleAtLeastMs: 30 * DAY, sort: 'idle', dir: 'desc' },
+  },
+  { id: 'big', label: 'Nặng nhất', query: { ...DEFAULT_QUERY, sort: 'size', dir: 'desc' } },
+];
+
 /** Lower case, Vietnamese marks dropped (đ → d), for search and matching. */
 export function foldText(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 }
 
-function keep(row: SessionRow, q: TableQuery): boolean {
+function keep(row: TableRow, q: TableQuery): boolean {
   if (q.providers.length > 0 && (!row.providerId || !q.providers.includes(row.providerId))) {
     return false;
   }
@@ -90,7 +128,8 @@ function keep(row: SessionRow, q: TableQuery): boolean {
   if (q.projects.length > 0 && !q.projects.includes(row.project)) return false;
   if (q.names.length > 0 && !q.names.includes(row.name)) return false;
   const needle = foldText(q.search.trim());
-  if (needle && !foldText(`${row.name} ${row.folder} ${row.project}`).includes(needle)) {
+  const haystack = `${row.name} ${row.folder} ${row.project} ${row.searchText ?? ''}`;
+  if (needle && !foldText(haystack).includes(needle)) {
     return false;
   }
   return true;
@@ -108,7 +147,7 @@ function nullsLast(a: number | null, b: number | null, dir: SortDir): number {
   return dir === 'asc' ? a - b : b - a;
 }
 
-function compare(a: SessionRow, b: SessionRow, sort: SortKey, dir: SortDir): number {
+function compare(a: TableRow, b: TableRow, sort: SortKey, dir: SortDir): number {
   const sign = dir === 'asc' ? 1 : -1;
   switch (sort) {
     case 'name':
@@ -127,13 +166,32 @@ function compare(a: SessionRow, b: SessionRow, sort: SortKey, dir: SortDir): num
       return nullsLast(a.idleMs, b.idleMs, dir);
     case 'ram':
       return nullsLast(a.rssBytes, b.rssBytes, dir);
+    case 'size':
+      return nullsLast(a.sizeBytes ?? null, b.sizeBytes ?? null, dir);
     default:
       return 0;
   }
 }
 
+export function sameQuery(a: TableQuery, b: TableQuery): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** True when the query narrows the rows (sort and grouping do not count). */
+export function narrows(q: TableQuery): boolean {
+  return !sameQuery({ ...q, sort: 'default', dir: 'asc', group: false }, DEFAULT_QUERY);
+}
+
+/** A click on a column head: the same column flips the direction; a new one
+ *  starts ascending, or descending for the `descFirst` ones (biggest first). */
+export function sortToggled(q: TableQuery, key: SortKey, descFirst: SortKey[]): TableQuery {
+  return q.sort === key
+    ? { ...q, dir: q.dir === 'asc' ? 'desc' : 'asc' }
+    : { ...q, sort: key, dir: descFirst.includes(key) ? 'desc' : 'asc' };
+}
+
 /** Filtered rows; a stable sort keeps the given order for ties. */
-export function applyQuery(rows: SessionRow[], q: TableQuery): SessionRow[] {
+export function applyQuery<R extends TableRow>(rows: R[], q: TableQuery): R[] {
   const kept = rows.filter((r) => keep(r, q));
   if (q.sort === 'default') return kept;
   return kept
@@ -142,15 +200,15 @@ export function applyQuery(rows: SessionRow[], q: TableQuery): SessionRow[] {
     .map(({ row }) => row);
 }
 
-export interface ProjectGroup {
+export interface ProjectGroup<R extends TableRow = TableRow> {
   project: string;
   label: string;
-  rows: SessionRow[];
+  rows: R[];
 }
 
 /** One group per project, by project name; sessions without a project last. */
-export function groupByProject(rows: SessionRow[]): ProjectGroup[] {
-  const map = new Map<string, SessionRow[]>();
+export function groupByProject<R extends TableRow>(rows: R[]): ProjectGroup<R>[] {
+  const map = new Map<string, R[]>();
   for (const r of rows) {
     const list = map.get(r.project);
     if (list) list.push(r);
@@ -166,11 +224,11 @@ export function groupByProject(rows: SessionRow[]): ProjectGroup[] {
 }
 
 /** Distinct values for the dropdowns, in Vietnamese order. */
-export function distinct(rows: SessionRow[], pick: (r: SessionRow) => string): string[] {
+export function distinct<R extends TableRow>(rows: R[], pick: (r: R) => string): string[] {
   return [...new Set(rows.map(pick).filter(Boolean))].sort(collator.compare);
 }
 
-const SORTS: SortKey[] = ['default', 'name', 'tool', 'project', 'idle', 'ram', 'status'];
+const SORTS: SortKey[] = ['default', 'name', 'tool', 'project', 'idle', 'ram', 'status', 'size'];
 
 function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];

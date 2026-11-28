@@ -574,3 +574,7 @@ export const VISUAL_VIEWPORT_FULL_EPSILON_PX = 1;
  *  (with an editable focused) = the software keyboard is up. Well above an
  *  address bar collapsing (~56 px), well below any on-screen keyboard. */
 export const KEYBOARD_MIN_HEIGHT_PX = 150;
+
+// ── mptl fork: ended sessions tab of the Phiên table ──
+/** Rows the "Đã kết thúc" tab draws at once; filter or sort to reach the rest. */
+export const PAST_ROWS_SHOWN = 200;

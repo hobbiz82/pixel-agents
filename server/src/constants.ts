@@ -181,3 +181,9 @@ export const HUE_SHIFT_MAX_DEG = 360;
 export const LONG_RUNNING_MS = 2 * 3_600_000;
 /** A dev server is meant to stay up: marked only after a day. */
 export const LONG_RUNNING_DEV_SERVER_MS = 24 * 3_600_000;
+
+// ── mptl fork: ended sessions (pastSessions.ts) ──
+/** Most ended sessions one pastSessions message carries (newest first); `total` counts all. */
+export const PAST_SESSIONS_MAX = 1000;
+/** A last prompt longer than this is cut, ending in "…". */
+export const PAST_SESSION_PROMPT_MAX_CHARS = 200;

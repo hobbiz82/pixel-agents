@@ -3,6 +3,7 @@
  * office. The server re-checks everything (server/src/sessionArchive.ts); this
  * only decides what the buttons say and when they are offered.
  */
+import { resumeCommand } from './pastSessions.js';
 import type { SessionFacts } from './sessionMetaLabels.js';
 import type { SessionRow } from './sessionRows.js';
 
@@ -74,7 +75,7 @@ export function restoreHint(s: ArchivedSession): { text: string; command: string
   return s.provider === 'claude'
     ? {
         text: 'Mở lại trong app Claude, hoặc chạy lệnh:',
-        command: `claude --resume ${s.sessionId}`,
+        command: resumeCommand(s.sessionId),
       }
     : { text: 'Bấm Khôi phục để đưa luồng về Codex.', command: null };
 }
