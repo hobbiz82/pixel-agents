@@ -109,6 +109,7 @@ components:
         - $ref: '#/components/schemas/SessionInspection'
         - $ref: '#/components/schemas/SessionProcessStopped'
         - $ref: '#/components/schemas/SessionFootprint'
+        - $ref: '#/components/schemas/FootprintPathRevealed'
         - $ref: '#/components/schemas/ArchivedDeleteResult'
         # Quota · approvals · notifications (mptl fork, Đ3)
         - $ref: '#/components/schemas/QuotaStatus'
@@ -178,6 +179,7 @@ components:
         - $ref: '#/components/schemas/InspectSession'
         - $ref: '#/components/schemas/StopSessionProcess'
         - $ref: '#/components/schemas/InspectFootprint'
+        - $ref: '#/components/schemas/RevealFootprintPath'
         - $ref: '#/components/schemas/DeleteArchived'
         - $ref: '#/components/schemas/SetClaudeQuotaReader'
         - $ref: '#/components/schemas/DecidePermission'
@@ -1047,6 +1049,28 @@ components:
         unknown:
           description: No result was recorded (the session stopped mid-command).
           type: integer
+
+    FootprintPathRevealed:
+      description: |
+        mptl fork. Reply to revealFootprintPath, to the asking client only.
+        reason: not_allowed (the footprint never listed this path, or not a
+        Claude session), not_read (no footprint of this transcript read since
+        the server started), gone (no longer on disk), unsupported (server not
+        on macOS), failed.
+      type: object
+      additionalProperties: false
+      required: [type, id, path, ok]
+      properties:
+        type:
+          const: footprintPathRevealed
+        id:
+          type: integer
+        path:
+          type: string
+        ok:
+          type: boolean
+        reason:
+          type: string
 
     ArchivedDeleteResult:
       description: |
@@ -2027,6 +2051,22 @@ components:
           const: inspectFootprint
         id:
           type: integer
+
+    RevealFootprintPath:
+      description: |
+        mptl fork. Select one path of a session footprint (a folder, worktree
+        or written file) in Finder on the server's Mac. Only a path the last
+        footprint of that agent listed is shown; nothing is opened or moved.
+      type: object
+      additionalProperties: false
+      required: [type, id, path]
+      properties:
+        type:
+          const: revealFootprintPath
+        id:
+          type: integer
+        path:
+          type: string
 
     DeleteArchived:
       description: |

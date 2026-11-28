@@ -14,6 +14,7 @@ import {
   leftBehindText,
   lifeSpanText,
   parseFootprint,
+  revealFailText,
   summaryText,
 } from '../src/office/sessionFootprint.js';
 
@@ -119,14 +120,43 @@ describe('footprint text', () => {
       'File đã viết',
     ]);
     const branches = s[2];
-    expect(branches.items).toEqual([{ text: 'main', status: 'còn' }]);
+    expect(branches.items).toEqual([{ text: 'main', status: 'còn', copy: 'main' }]);
     expect(branches.more).toBe(2);
     const all = footprintSections(fp);
-    expect(all[2].items[1]).toEqual({ text: 'feat/x · do phiên tạo', status: 'còn' });
+    expect(all[2].items[1]).toEqual({
+      text: 'feat/x · do phiên tạo',
+      status: 'còn',
+      copy: 'feat/x',
+    });
     expect(all[3].items).toEqual([
       { text: 'https://github.com/o/r/pull/7', link: 'https://github.com/o/r/pull/7' },
       { text: 'Chưa rõ link (kết quả lệnh không ghi lại)' },
     ]);
+  });
+
+  it('a path can be copied; only one still on the machine can be shown in Finder', () => {
+    const [folders, , , , written] = footprintSections(fp);
+    expect(folders.items).toEqual([
+      { text: '/r/app', status: 'còn', copy: '/r/app', reveal: '/r/app' },
+      { text: '/r/app-x', status: 'không còn', copy: '/r/app-x' },
+    ]);
+    expect(written.items[1]).toEqual({
+      text: '/tmp/b.txt',
+      status: 'không còn',
+      copy: '/tmp/b.txt',
+    });
+  });
+
+  it('explains why Finder could not show a path', () => {
+    expect(revealFailText('gone')).toBe('Không mở được Finder: đường dẫn này không còn trên máy.');
+    expect(revealFailText('not_read')).toBe(
+      'Không mở được Finder: anh bấm Làm mới để em đọc lại lịch sử phiên rồi thử lại.',
+    );
+    expect(revealFailText('unsupported')).toBe('Chỉ mở được Finder khi server chạy trên máy Mac.');
+    expect(revealFailText('not_allowed')).toBe(
+      'Không mở được Finder: đường dẫn này không có trong lịch sử phiên.',
+    );
+    expect(revealFailText(undefined)).toBe('Không mở được Finder cho đường dẫn này.');
   });
 
   it('notes a capped read and cut lists', () => {

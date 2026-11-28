@@ -37,7 +37,7 @@ import {
   MAX_STOP,
   restoreSession,
 } from './sessionArchive.js';
-import { footprintReply } from './sessionFootprint.js';
+import { footprintReply, revealReply } from './sessionFootprint.js';
 import {
   defaultInspectIO,
   defaultStopIO,
@@ -237,6 +237,17 @@ export function handleClientMessage(
         provider: a?.sessionMeta?.provider,
         file: a?.jsonlFile,
       }).then(send);
+      break;
+    }
+
+    case 'revealFootprintPath': {
+      // mptl fork: select a footprint path in Finder — only one the footprint listed.
+      const a = ctx.store.get(msg.id as number);
+      void revealReply(
+        msg.id as number,
+        { provider: a?.sessionMeta?.provider, file: a?.jsonlFile },
+        msg.path,
+      ).then(send);
       break;
     }
 

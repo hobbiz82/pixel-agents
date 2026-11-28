@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import {
   type Footprint,
   footprintFailText,
@@ -5,9 +7,13 @@ import {
   footprintSections,
   leftBehindText,
   lifeSpanText,
+  revealFailText,
   summaryText,
 } from '../office/sessionFootprint.js';
 import { gitLine, type Inspection } from '../office/sessionInspection.js';
+import { writeClipboardText } from '../terminal/clipboard.js';
+import { transport } from '../transport/index.js';
+import { Button } from './ui/Button.js';
 
 interface SessionFootprintSectionProps {
   /** undefined while the server reads the transcript. */
@@ -27,10 +33,49 @@ const STATUS_CLASS: Record<string, string> = {
  * mptl fork: what this Claude session made during its life — life span, the
  * folders, worktrees and branches it used or made, commits, pushes, PRs and
  * written files — and whether each is still on the machine. A list only: no
- * button here removes anything.
+ * button here removes anything. Chép copies a path or branch name; Finder
+ * selects a path that is still there in Finder on the server's Mac (the
+ * server shows only a path its own footprint listed).
  */
 export function SessionFootprintSection({ footprint, inspection }: SessionFootprintSectionProps) {
   const git = inspection ? gitLine(inspection.git, inspection.gitError) : null;
+  const agentId = footprint?.id;
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => setNote(null), [agentId]);
+  useEffect(
+    () =>
+      transport.onMessage((raw) => {
+        const msg = raw as unknown as Record<string, unknown>;
+        if (msg.type !== 'footprintPathRevealed' || msg.id !== agentId) return;
+        setNote(
+          msg.ok === true
+            ? { ok: true, text: 'Đã chọn sẵn trong Finder trên máy Mac.' }
+            : {
+                ok: false,
+                text: revealFailText(typeof msg.reason === 'string' ? msg.reason : undefined),
+              },
+        );
+      }),
+    [agentId],
+  );
+
+  const copy = (text: string) => {
+    // Called inside the click: the plain-http fallback needs the user gesture.
+    void writeClipboardText(text).then((ok) =>
+      setNote(
+        ok
+          ? { ok: true, text: `Đã chép: ${text}` }
+          : { ok: false, text: 'Không chép được, anh chọn chữ rồi chép tay giúp em.' },
+      ),
+    );
+  };
+  const reveal = (p: string) => {
+    if (agentId === undefined) return;
+    setNote(null);
+    transport.send({ type: 'revealFootprintPath', id: agentId, path: p });
+  };
+
   return (
     <div className="flex flex-col gap-2 text-xs" data-testid="session-footprint">
       <div className="text-sm text-text">Phiên đã tạo gì</div>
@@ -84,17 +129,49 @@ export function SessionFootprintSection({ footprint, inspection }: SessionFootpr
                   ) : (
                     <span className="text-text-muted break-all">{it.text}</span>
                   )}
-                  {it.status && (
-                    <span className={`shrink-0 ${STATUS_CLASS[it.status] ?? 'text-text-muted'}`}>
-                      {it.status}
-                    </span>
-                  )}
+                  <span className="shrink-0 flex items-center gap-2">
+                    {it.status && (
+                      <span className={STATUS_CLASS[it.status] ?? 'text-text-muted'}>
+                        {it.status}
+                      </span>
+                    )}
+                    {it.copy !== undefined && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Chép vào clipboard"
+                        data-testid="footprint-copy"
+                        onClick={() => copy(it.copy as string)}
+                      >
+                        Chép
+                      </Button>
+                    )}
+                    {it.reveal !== undefined && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Chọn sẵn trong Finder trên máy Mac (không mở, không xoá)"
+                        data-testid="footprint-reveal"
+                        onClick={() => reveal(it.reveal as string)}
+                      >
+                        Finder
+                      </Button>
+                    )}
+                  </span>
                 </li>
               ))}
               {s.more > 0 && <li className="text-text-muted">… và {s.more} mục nữa</li>}
             </ul>
           </details>
         ))}
+      {note && (
+        <div
+          className={`break-all ${note.ok ? 'text-text-muted' : 'text-warning'}`}
+          data-testid="footprint-action-note"
+        >
+          {note.text}
+        </div>
+      )}
       {footprint?.ok &&
         footprintNotes(footprint).map((n) => (
           <div key={n} className="text-text-muted">

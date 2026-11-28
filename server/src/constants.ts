@@ -198,3 +198,7 @@ export const FOOTPRINT_MAX_GIT_DIRS = 20;
 export const FOOTPRINT_CONCURRENCY = 2;
 /** End of the transcript read for the last time when the read was capped. */
 export const FOOTPRINT_TAIL_BYTES = 1024 * 1024;
+/** Transcripts whose last footprint is kept for "Hiện trong Finder" (paths only). */
+export const FOOTPRINT_REMEMBERED = 50;
+/** Longest wait for `open -R` to hand the path to Finder. */
+export const FOOTPRINT_REVEAL_TIMEOUT_MS = 10_000;

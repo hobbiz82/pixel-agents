@@ -32,6 +32,7 @@ export type ServerMessage =
   | SessionInspection
   | SessionProcessStopped
   | SessionFootprint
+  | FootprintPathRevealed
   | ArchivedDeleteResult
   | QuotaStatus
   | PermissionRequests
@@ -93,6 +94,7 @@ export type ClientMessage =
   | InspectSession
   | StopSessionProcess
   | InspectFootprint
+  | RevealFootprintPath
   | DeleteArchived
   | SetClaudeQuotaReader
   | DecidePermission
@@ -380,6 +382,14 @@ export interface FootprintTally {
 
 export interface FootprintPr {
   url: string | null;
+}
+
+export interface FootprintPathRevealed {
+  type: 'footprintPathRevealed';
+  id: number;
+  path: string;
+  ok: boolean;
+  reason?: string;
 }
 
 export interface ArchivedDeleteResult {
@@ -764,10 +774,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_388[];
+  stop?: AnonymousSchema_393[];
 }
 
-export interface AnonymousSchema_388 {
+export interface AnonymousSchema_393 {
   pid: number;
   start: string;
 }
@@ -792,6 +802,12 @@ export interface StopSessionProcess {
 export interface InspectFootprint {
   type: 'inspectFootprint';
   id: number;
+}
+
+export interface RevealFootprintPath {
+  type: 'revealFootprintPath';
+  id: number;
+  path: string;
 }
 
 export interface DeleteArchived {

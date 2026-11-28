@@ -14,6 +14,7 @@
  * names and PR links they name reach the page, and only a tokened page
  * (inspectFootprint is privileged like every message but webviewReady).
  */
+import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import * as os from 'node:os';
@@ -27,6 +28,8 @@ import {
   FOOTPRINT_MAX_LIST,
   FOOTPRINT_MAX_SUBAGENT_FILES,
   FOOTPRINT_MAX_WRITTEN,
+  FOOTPRINT_REMEMBERED,
+  FOOTPRINT_REVEAL_TIMEOUT_MS,
   FOOTPRINT_TAIL_BYTES,
 } from './constants.js';
 import { defaultInspectIO } from './sessionInspect.js';
@@ -676,12 +679,95 @@ export async function footprintReply(
     work.then(done, done);
   }
   try {
-    return { type: 'sessionFootprint', id, ok: true, ...(await work) };
+    const fp = await work;
+    rememberFootprint(file, fp);
+    return { type: 'sessionFootprint', id, ok: true, ...fp };
   } catch (err) {
     const code = (err as { code?: unknown }).code;
     if (code === 'ENOENT')
       return { type: 'sessionFootprint', id, ok: false, reason: 'no_transcript' };
     console.error('[Pixel Agents] sessionFootprint failed:', err);
     return { type: 'sessionFootprint', id, ok: false, reason: 'failed' };
+  }
+}
+
+// ── Hiện trong Finder ───────────────────────────────────────
+
+/** Paths the last footprint of each transcript listed: the only ones Finder may show. */
+const remembered = new Map<string, Set<string>>();
+
+export function rememberFootprint(
+  file: string,
+  fp: Pick<SessionFootprint, 'folders' | 'worktrees' | 'written'>,
+): void {
+  remembered.delete(file);
+  remembered.set(file, new Set([...fp.folders, ...fp.worktrees, ...fp.written].map((p) => p.path)));
+  while (remembered.size > FOOTPRINT_REMEMBERED) {
+    const oldest = remembered.keys().next().value;
+    if (oldest === undefined) break;
+    remembered.delete(oldest);
+  }
+}
+
+export interface RevealIO {
+  platform: NodeJS.Platform;
+  /** null = could not tell. */
+  exists: (p: string) => Promise<boolean | null>;
+  /** Select the path in Finder (it is not opened, moved or changed). */
+  open: (p: string) => Promise<void>;
+}
+
+export function defaultRevealIO(): RevealIO {
+  const footprintIO = defaultFootprintIO();
+  return {
+    platform: process.platform,
+    exists: async (p) => {
+      const kind = await footprintIO.stat(p);
+      return kind === 'unknown' ? null : kind !== null;
+    },
+    open: (p) =>
+      new Promise((resolve, reject) => {
+        // No shell; the path is absolute, so it can never read as an option.
+        execFile('/usr/bin/open', ['-R', p], { timeout: FOOTPRINT_REVEAL_TIMEOUT_MS }, (err) =>
+          err ? reject(err) : resolve(),
+        );
+      }),
+  };
+}
+
+/**
+ * The `footprintPathRevealed` reply. Finder shows a path only when the last
+ * footprint of this agent's transcript listed it and it still exists: the page
+ * cannot name a path of its own.
+ */
+export async function revealReply(
+  id: number,
+  target: { provider?: string; file?: string },
+  requested: unknown,
+  io: RevealIO = defaultRevealIO(),
+): Promise<Record<string, unknown>> {
+  const p = typeof requested === 'string' ? requested : '';
+  const reply = (ok: boolean, reason?: string) => ({
+    type: 'footprintPathRevealed',
+    id,
+    path: p,
+    ok,
+    ...(reason ? { reason } : {}),
+  });
+  const { provider, file } = target;
+  if (provider !== 'claude' || !file || !path.isAbsolute(p)) return reply(false, 'not_allowed');
+  const listed = remembered.get(file);
+  if (!listed) return reply(false, 'not_read');
+  if (!listed.has(p)) return reply(false, 'not_allowed');
+  if (io.platform !== 'darwin') return reply(false, 'unsupported');
+  const exists = await io.exists(p);
+  if (exists === false) return reply(false, 'gone');
+  if (exists === null) return reply(false, 'failed');
+  try {
+    await io.open(p);
+    return reply(true);
+  } catch (err) {
+    console.error('[Pixel Agents] Hiện trong Finder failed:', err);
+    return reply(false, 'failed');
   }
 }

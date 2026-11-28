@@ -103,6 +103,26 @@ describe('inspectFootprint message', () => {
     );
   });
 
+  it('Hiện trong Finder: a read-only office gets nothing; an unread transcript is refused', async () => {
+    const file = path.join(tempHome, 'abc.jsonl');
+    store.set(5, agent(5, file, { provider: 'claude', pid: 4242, cwd: tempHome }));
+
+    dispatch({ type: 'revealFootprintPath', id: 5, path: tempHome }, ctx({ privileged: false }));
+    await settle();
+    expect(sent.some((m) => m.type === 'footprintPathRevealed')).toBe(false);
+
+    // No footprint of this transcript was read in this process: nothing opens.
+    dispatch({ type: 'revealFootprintPath', id: 5, path: tempHome });
+    await settle();
+    expect(sent).toContainEqual({
+      type: 'footprintPathRevealed',
+      id: 5,
+      path: tempHome,
+      ok: false,
+      reason: 'not_read',
+    });
+  });
+
   it('an unknown agent or a Codex session is refused', async () => {
     store.set(6, agent(6, '/p/x.jsonl', { provider: 'codex' }));
     dispatch({ type: 'inspectFootprint', id: 77 });

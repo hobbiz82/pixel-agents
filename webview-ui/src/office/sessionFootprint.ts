@@ -4,7 +4,7 @@
  * machine, as text for the RAM panel and the Lưu trữ confirm. The server reads
  * the transcript and checks the disk (server/src/sessionFootprint.ts); this
  * only turns its answer into Vietnamese. Lists only: nothing here removes
- * anything.
+ * anything — a path can be copied, or shown in Finder on the server's Mac.
  */
 import { FOOTPRINT_LIST_SHOWN, FOOTPRINT_MAX_MB, FOOTPRINT_TIME_ZONE } from '../constants.js';
 import { formatIdle } from './sessionMetaLabels.js';
@@ -192,6 +192,10 @@ export interface FootprintItem {
   /** còn / không còn / chưa rõ; absent for a PR. */
   status?: string;
   link?: string;
+  /** Text the Chép button copies (a path or a branch name). */
+  copy?: string;
+  /** Path the Finder button shows: only one still on the machine. */
+  reveal?: string;
 }
 
 export interface FootprintSection {
@@ -208,7 +212,12 @@ export function footprintSections(
   shown: number = FOOTPRINT_LIST_SHOWN,
 ): FootprintSection[] {
   const placeItems = (ps: FootprintPlace[]) =>
-    ps.map((p) => ({ text: p.path, status: existsText(p.exists) }));
+    ps.map((p) => ({
+      text: p.path,
+      status: existsText(p.exists),
+      copy: p.path,
+      ...(p.exists === true ? { reveal: p.path } : {}),
+    }));
   const all: { key: string; title: string; items: FootprintItem[] }[] = [
     { key: 'folders', title: 'Thư mục đã làm việc', items: placeItems(fp.folders) },
     { key: 'worktrees', title: 'Worktree', items: placeItems(fp.worktrees) },
@@ -218,6 +227,7 @@ export function footprintSections(
       items: fp.branches.map((b) => ({
         text: b.made ? `${b.name} · do phiên tạo` : b.name,
         status: existsText(b.exists),
+        copy: b.name,
       })),
     },
     {
@@ -258,4 +268,20 @@ export function footprintFailText(reason: string | undefined): string {
     return 'Không thấy transcript ở chỗ phiên ghi lại (có thể đã bị chuyển đi), nên chưa rõ phiên đã tạo gì.';
   }
   return 'Chưa đọc được lịch sử của phiên này.';
+}
+
+/** Why Finder could not show a path (footprintPathRevealed reasons). */
+export function revealFailText(reason: string | undefined): string {
+  switch (reason) {
+    case 'gone':
+      return 'Không mở được Finder: đường dẫn này không còn trên máy.';
+    case 'not_read':
+      return 'Không mở được Finder: anh bấm Làm mới để em đọc lại lịch sử phiên rồi thử lại.';
+    case 'unsupported':
+      return 'Chỉ mở được Finder khi server chạy trên máy Mac.';
+    case 'not_allowed':
+      return 'Không mở được Finder: đường dẫn này không có trong lịch sử phiên.';
+    default:
+      return 'Không mở được Finder cho đường dẫn này.';
+  }
 }
