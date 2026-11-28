@@ -49,6 +49,7 @@ export function saveOfficeStyle(
 }
 
 let currentStyle: OfficeStyle = 'pixel';
+const listeners = new Set<() => void>();
 
 /** The style the renderer reads every frame. */
 export function getOfficeStyle(): OfficeStyle {
@@ -56,13 +57,28 @@ export function getOfficeStyle(): OfficeStyle {
 }
 
 export function setOfficeStyle(style: OfficeStyle): void {
+  if (style === currentStyle) return;
   currentStyle = style;
+  for (const listener of listeners) listener();
+}
+
+/** Be told when the style changes (React UI outside the canvas — the agent
+ *  cards' mug shots, Q12). The canvas needs no subscription: it reads
+ *  getOfficeStyle() every frame. Returns the unsubscribe. */
+export function subscribeOfficeStyle(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** Switch the office drawing style now and remember the choice. */
-export function applyOfficeStyle(style: OfficeStyle): void {
+export function applyOfficeStyle(
+  style: OfficeStyle,
+  storage: KeyValueStore | undefined = browserStorage(),
+): void {
   setOfficeStyle(style);
-  saveOfficeStyle(style);
+  saveOfficeStyle(style, storage);
 }
 
 /** The style a frame is actually drawn in. While the layout editor is open the
