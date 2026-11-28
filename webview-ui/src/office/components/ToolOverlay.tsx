@@ -218,7 +218,7 @@ export function ToolOverlay({
               style={{
                 left: project.toScreenX(ch.x),
                 top: project.toScreenY(ch.y) + 2,
-                fontSize: '16px',
+                fontSize: 'var(--fs-2xs)',
                 zIndex: OVERLAY_LABEL_Z_INDEX,
               }}
               data-testid="session-tag"
@@ -361,7 +361,7 @@ export function ToolOverlay({
                   {sessionName && (
                     <span
                       className="overflow-hidden text-ellipsis block leading-none"
-                      style={{ fontSize: '18px', fontWeight: 'bold' }}
+                      style={{ fontSize: 'var(--fs-xs)', fontWeight: 'bold' }}
                       data-testid="session-name"
                     >
                       {sessionName}
@@ -371,7 +371,7 @@ export function ToolOverlay({
                     <span
                       className="overflow-hidden text-ellipsis block leading-none"
                       style={{
-                        fontSize: '18px',
+                        fontSize: 'var(--fs-xs)',
                         color: ch.isTeamLead ? TEAM_LEAD_COLOR : TEAM_ROLE_COLOR,
                         fontWeight: ch.isTeamLead ? 'bold' : undefined,
                       }}
@@ -382,7 +382,7 @@ export function ToolOverlay({
                   <span
                     className="overflow-hidden text-ellipsis block leading-none"
                     style={{
-                      fontSize: isSub ? '20px' : '22px',
+                      fontSize: isSub ? 'var(--fs-sm)' : 'var(--fs-base)',
                       fontStyle: isSub ? 'italic' : undefined,
                     }}
                   >

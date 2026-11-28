@@ -357,6 +357,19 @@ export const TERMINAL_SIDEBAR_WIDTH_PX = 72;
 export const CARD_BAR_EXPANDED_WIDTH_PX = 260;
 /** mptl fork: localStorage key remembering whether the card bar shows names. */
 export const CARD_BAR_EXPANDED_STORAGE_KEY = 'mptl.cardBarExpanded';
+/** mptl fork (Q8 A): localStorage key for the readable-text switch ('clear' | 'pixel'). */
+export const UI_FONT_STORAGE_KEY = 'mptl.uiFont';
+/** mptl fork (Q8 A): the system font stack used for clear text. Keep in step
+ *  with `--ui-font-family` under `[data-ui-font='clear']` in index.css (CSS
+ *  cannot import this). */
+export const CLEAR_FONT_STACK =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+/** mptl fork (Q8 A): canvas text (room signs) in the clear font is drawn at
+ *  this share of the pixel-font size — system letters are taller at the same
+ *  px (x-height measured 28/11: SF 7.4 px at 14 px vs pixel 5.6 px at 18 px). */
+export const CLEAR_FONT_CANVAS_SCALE = 0.75;
+/** mptl fork (Q8 A): smallest canvas text in the clear font. */
+export const CLEAR_FONT_CANVAS_MIN_PX = 12;
 /** mptl fork: how often the card bar and Phiên table refresh idle times. */
 export const SESSION_INFO_REFRESH_MS = 10_000;
 /** Grab width of the drag handle on the panel's left edge. */

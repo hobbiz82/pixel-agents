@@ -3,6 +3,8 @@ import { useRef, useState } from 'react';
 import { isSoundEnabled, setSoundEnabled } from '../notificationSound.js';
 import { isBrowserRuntime } from '../runtime.js';
 import { transport } from '../transport/index.js';
+import { getUiFontMode } from '../uiFont.js';
+import { applyUiFontMode } from '../uiFontDom.js';
 import { Button } from './ui/Button.js';
 import { Checkbox } from './ui/Checkbox.js';
 import { MenuItem } from './ui/MenuItem.js';
@@ -84,6 +86,7 @@ export function SettingsModal({
   onToggleNotifyMac,
 }: SettingsModalProps) {
   const [soundLocal, setSoundLocal] = useState(isSoundEnabled);
+  const [uiFontLocal, setUiFontLocal] = useState(getUiFontMode);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [assetDirDraft, setAssetDirDraft] = useState('');
 
@@ -194,6 +197,17 @@ export function SettingsModal({
           </Button>
         </div>
       ))}
+      {/* mptl fork (Q8 A): system text instead of the pixel font. Kept in
+          this browser only; the office scene stays pixel art either way. */}
+      <Checkbox
+        label="Chữ dễ đọc"
+        checked={uiFontLocal === 'clear'}
+        onChange={() => {
+          const next = uiFontLocal === 'clear' ? 'pixel' : 'clear';
+          applyUiFontMode(next);
+          setUiFontLocal(next);
+        }}
+      />
       <Checkbox
         label="Sound Notifications"
         checked={soundLocal}

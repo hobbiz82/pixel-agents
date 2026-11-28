@@ -39,6 +39,7 @@ import {
   VOID_TILE_DASH_PATTERN,
   VOID_TILE_OUTLINE_COLOR,
 } from '../../constants.js';
+import { canvasUiFont, getUiFontMode } from '../../uiFont.js';
 import { getColorizedFloorSprite, hasFloorSprites, WALL_COLOR } from '../floorTiles.js';
 import { mapOffset } from '../projection.js';
 import {
@@ -247,10 +248,14 @@ export function renderAreaLabels(
   const spots = areaLabelSpots(areaTiles, areas, cols, rows, placement);
   if (spots.length === 0) return;
 
-  const fontSize = Math.max(AREA_LABEL_FONT_SIZE_PX * zoom, AREA_LABEL_MIN_FONT_SIZE_PX);
+  // mptl fork (Q8 A): the sign follows the readable-text switch.
+  const { font, size: fontSize } = canvasUiFont(
+    Math.max(AREA_LABEL_FONT_SIZE_PX * zoom, AREA_LABEL_MIN_FONT_SIZE_PX),
+    getUiFontMode(),
+  );
 
   ctx.save();
-  ctx.font = `bold ${fontSize}px 'FS Pixel Sans'`;
+  ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
