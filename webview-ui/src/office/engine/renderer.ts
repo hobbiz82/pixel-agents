@@ -39,6 +39,21 @@ import {
   VOID_TILE_DASH_PATTERN,
   VOID_TILE_OUTLINE_COLOR,
 } from '../../constants.js';
+import { getOfficeStyle, type OfficeStyle, sceneStyleFor } from '../../officeStyle.js';
+import { canvasUiFont, getUiFontMode } from '../../uiFont.js';
+import { cartoonPose, facingFor, shirtColorFor, spawnScale } from '../cartoon/characterPose.js';
+import {
+  drawCartoonCharacter,
+  drawCartoonPet,
+  drawCartoonSelection,
+  hairColorFor,
+} from '../cartoon/characters.js';
+import { drawCartoonFurniture } from '../cartoon/furniture.js';
+import {
+  cartoonWallInstances,
+  renderCartoonCarpets,
+  renderCartoonTileGrid,
+} from '../cartoon/tiles.js';
 import { getColorizedFloorSprite, hasFloorSprites, WALL_COLOR } from '../floorTiles.js';
 import { mapOffset } from '../projection.js';
 import {
@@ -46,7 +61,7 @@ import {
   getCarpetPaletteKey,
   hasCarpetSprites,
 } from '../sprites/carpetTiles.js';
-import { getPetSprites } from '../sprites/petSpriteData.js';
+import { getPetName, getPetSprites } from '../sprites/petSpriteData.js';
 import { getCachedSprite, getOutlineSprite } from '../sprites/spriteCache.js';
 import { BUBBLE_HEART_SPRITE, getCharacterSprites } from '../sprites/spriteData.js';
 import type {
@@ -59,10 +74,10 @@ import type {
   SpriteData,
   TileType as TileTypeVal,
 } from '../types.js';
-import { CharacterState, TILE_SIZE, TileType } from '../types.js';
+import { CharacterState, PetState, TILE_SIZE, TileType } from '../types.js';
 import { getWallInstances, hasWallSprites, wallColorToHex } from '../wallTiles.js';
 import { areaLabelSpots, drawSignBoard, signBoardRects } from './areaLabels.js';
-import { getCharacterSprite } from './characters.js';
+import { getCharacterSprite, isReadingTool } from './characters.js';
 import { renderMatrixEffect } from './matrixEffect.js';
 import { getPetSpriteData } from './petEntity.js';
 
@@ -247,10 +262,14 @@ export function renderAreaLabels(
   const spots = areaLabelSpots(areaTiles, areas, cols, rows, placement);
   if (spots.length === 0) return;
 
-  const fontSize = Math.max(AREA_LABEL_FONT_SIZE_PX * zoom, AREA_LABEL_MIN_FONT_SIZE_PX);
+  // mptl fork (Q8 A): the sign follows the readable-text switch.
+  const { font, size: fontSize } = canvasUiFont(
+    Math.max(AREA_LABEL_FONT_SIZE_PX * zoom, AREA_LABEL_MIN_FONT_SIZE_PX),
+    getUiFontMode(),
+  );
 
   ctx.save();
-  ctx.font = `bold ${fontSize}px 'FS Pixel Sans'`;
+  ctx.font = font;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -333,14 +352,22 @@ export function renderScene(
   selectedAgentId: number | null,
   hoveredAgentId: number | null,
   pets: Pet[] = [],
+  /** mptl fork (Q11): which drawing style the draw closures use. The zY of
+   *  every drawable — and so the layering — is the same in both styles. */
+  style: OfficeStyle = 'pixel',
 ): void {
   const drawables: ZDrawable[] = [];
+  const cartoon = style === 'cartoon';
 
   // Furniture
   for (const f of furniture) {
-    const cached = getCachedSprite(f.sprite, zoom);
     const fx = offsetX + f.x * zoom;
     const fy = offsetY + f.y * zoom;
+    if (cartoon) {
+      drawables.push({ zY: f.zY, draw: (c) => drawCartoonFurniture(c, f, fx, fy, zoom) });
+      continue;
+    }
+    const cached = getCachedSprite(f.sprite, zoom);
     if (f.mirrored) {
       drawables.push({
         zY: f.zY,
@@ -364,6 +391,10 @@ export function renderScene(
 
   // Characters
   for (const ch of characters) {
+    if (cartoon) {
+      pushCartoonCharacter(drawables, ch, offsetX, offsetY, zoom, selectedAgentId, hoveredAgentId);
+      continue;
+    }
     const sprites = getCharacterSprites(ch.palette, ch.hueShift);
     const spriteData = getCharacterSprite(ch, sprites);
     const cached = getCachedSprite(spriteData, zoom);
@@ -437,6 +468,25 @@ export function renderScene(
 
   // ── Pets ──────────────────────────────────────────────
   for (const pet of pets) {
+    if (cartoon) {
+      const x = offsetX + pet.x * zoom;
+      const y = offsetY + pet.y * zoom;
+      const name = getPetName(pet.petType).toLowerCase();
+      drawables.push({
+        zY: pet.y + TILE_SIZE / 2,
+        draw: (c) =>
+          drawCartoonPet(c, {
+            name,
+            facing: facingFor(pet.dir),
+            walking: pet.state !== PetState.IDLE,
+            frame: pet.frame,
+            x,
+            y,
+            zoom,
+          }),
+      });
+      continue;
+    }
     const petSprites = getPetSprites(pet.petType);
     const spriteData = getPetSpriteData(pet, petSprites);
     if (!spriteData) continue;
@@ -464,6 +514,47 @@ export function renderScene(
   for (const d of drawables) {
     d.draw(ctx);
   }
+}
+
+/** mptl fork (Q11): one cartoon character's drawables — the same zY keys as
+ *  the pixel branch above (outline sorted just before the character). The
+ *  0.3 s spawn/despawn is a scale-in/scale-out instead of the matrix rain. */
+function pushCartoonCharacter(
+  drawables: ZDrawable[],
+  ch: Character,
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+  selectedAgentId: number | null,
+  hoveredAgentId: number | null,
+): void {
+  const pose = cartoonPose({
+    state: ch.state,
+    dir: ch.dir,
+    frame: ch.frame,
+    reading: isReadingTool(ch.currentTool),
+  });
+  const sittingOffset = ch.state === CharacterState.TYPE ? CHARACTER_SITTING_OFFSET_PX : 0;
+  const x = Math.round(offsetX + ch.x * zoom);
+  const y = Math.round(offsetY + (ch.y + sittingOffset) * zoom);
+  const charZY = ch.y + TILE_SIZE / 2 + CHARACTER_Z_SORT_OFFSET;
+  const alpha = ch.isHeadless && ghostHeadlessAgents ? HEADLESS_CHARACTER_ALPHA : 1;
+  const scale = spawnScale(ch.matrixEffect, ch.matrixEffectTimer);
+  const look = { shirt: shirtColorFor(ch.palette, ch.hueShift), hair: hairColorFor(ch.palette) };
+
+  const isSelected = selectedAgentId !== null && ch.id === selectedAgentId;
+  const isHovered = hoveredAgentId !== null && ch.id === hoveredAgentId;
+  if ((isSelected || isHovered) && !ch.matrixEffect) {
+    const outlineAlpha = (isSelected ? SELECTED_OUTLINE_ALPHA : HOVERED_OUTLINE_ALPHA) * alpha;
+    drawables.push({
+      zY: charZY - OUTLINE_Z_SORT_OFFSET,
+      draw: (c) => drawCartoonSelection(c, { pose, x, y, zoom, scale, alpha: outlineAlpha }),
+    });
+  }
+  drawables.push({
+    zY: charZY,
+    draw: (c) => drawCartoonCharacter(c, { look, pose, x, y, zoom, scale, alpha }),
+  });
 }
 
 // ── Seat indicators ─────────────────────────────────────────────
@@ -866,12 +957,21 @@ export function renderFrame(
   // the DOM overlays so a label lands exactly on the sprite it belongs to.
   const { offsetX, offsetY } = mapOffset(canvasWidth, canvasHeight, cols, rows, zoom, panX, panY);
 
+  // mptl fork (Q11): pixel art or the cartoon office; pixel while editing.
+  const style = sceneStyleFor(getOfficeStyle(), editor !== undefined);
+  const cartoon = style === 'cartoon';
+
   // Draw tiles (floor + wall base color)
-  renderTileGrid(ctx, tileMap, offsetX, offsetY, zoom, tileColors, layoutCols);
+  if (cartoon) {
+    renderCartoonTileGrid(ctx, tileMap, offsetX, offsetY, zoom, tileColors, layoutCols);
+  } else {
+    renderTileGrid(ctx, tileMap, offsetX, offsetY, zoom, tileColors, layoutCols);
+  }
 
   // Carpet layer (above floor, below seat indicators / furniture / characters)
   if (carpetTiles && carpetTiles.length > 0) {
-    renderCarpetLayer(ctx, carpetTiles, cols, rows, offsetX, offsetY, zoom);
+    if (cartoon) renderCartoonCarpets(ctx, carpetTiles, cols, rows, offsetX, offsetY, zoom);
+    else renderCarpetLayer(ctx, carpetTiles, cols, rows, offsetX, offsetY, zoom);
   }
 
   // Area overlay (translucent color wash) — above carpets, below seat indicators
@@ -894,7 +994,11 @@ export function renderFrame(
   }
 
   // Build wall instances for z-sorting with furniture and characters
-  const wallInstances = hasWallSprites() ? getWallInstances(tileMap, tileColors, layoutCols) : [];
+  const wallInstances = cartoon
+    ? cartoonWallInstances(tileMap, tileColors, layoutCols)
+    : hasWallSprites()
+      ? getWallInstances(tileMap, tileColors, layoutCols)
+      : [];
   const allFurniture = wallInstances.length > 0 ? [...wallInstances, ...furniture] : furniture;
 
   // Draw walls + furniture + characters (z-sorted)
@@ -910,6 +1014,7 @@ export function renderFrame(
     selectedId,
     hoveredId,
     pets ?? [],
+    style,
   );
 
   // Character speech bubbles render in ToolOverlay (DOM, above the labels).

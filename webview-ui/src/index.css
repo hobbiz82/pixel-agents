@@ -48,26 +48,63 @@
   /* Non-utility values */
   --vignette: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6) 100%);
   --btn-disabled-opacity: 0.35;
+
+  /* UI text font + sizes. mptl fork (Q8 A): two sets, picked by
+     <html data-ui-font> (webview-ui/src/uiFont.ts). Pixel = the original
+     pixel-art scale (base 22px); clear (below) = system text. */
+  --ui-font-family: 'FS Pixel Sans', sans-serif;
+  --fs-2xs: 16px;
+  --fs-xs: 18px;
+  --fs-sm: 20px;
+  --fs-base: 22px;
+  --fs-lg: 26px;
+  --fs-xl: 30px;
+  --fs-2xl: 36px;
+  --fs-3xl: 44px;
+  --fs-4xl: 52px;
+  --fs-5xl: 64px;
+}
+
+/* Clear text: system font at a reading scale (base 16px; smallest 13px, the
+   demo's floor), lighter muted text for contrast, tabular figures so RAM and
+   time columns line up. Keep the stack in step with CLEAR_FONT_STACK in
+   constants.ts. The office scene and the terminal are not affected. */
+:root[data-ui-font='clear'] {
+  --ui-font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --fs-2xs: 13px;
+  --fs-xs: 14px;
+  --fs-sm: 15px;
+  --fs-base: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+  --fs-4xl: 36px;
+  --fs-5xl: 44px;
+  --color-text-muted: #a9a9c6;
+  font-variant-numeric: tabular-nums;
 }
 
 @theme inline {
   /* 1px base so Tailwind spacing maps directly to pixels (pixel-art project) */
   --spacing: 1px;
 
-  --font-pixel: 'FS Pixel Sans', sans-serif;
+  --font-pixel: var(--ui-font-family);
 
-  /* Text sizes (pixel-art scale, base = 22px) */
+  /* Text sizes: switch with the UI font (see --fs-* above) */
   --text-*: initial;
-  --text-2xs: 16px;
-  --text-xs: 18px;
-  --text-sm: 20px;
-  --text-base: 22px;
-  --text-lg: 26px;
-  --text-xl: 30px;
-  --text-2xl: 36px;
-  --text-3xl: 44px;
-  --text-4xl: 52px;
-  --text-5xl: 64px;
+  --text-2xs: var(--fs-2xs);
+  --text-xs: var(--fs-xs);
+  --text-sm: var(--fs-sm);
+  --text-base: var(--fs-base);
+  --text-lg: var(--fs-lg);
+  --text-xl: var(--fs-xl);
+  --text-2xl: var(--fs-2xl);
+  --text-3xl: var(--fs-3xl);
+  --text-4xl: var(--fs-4xl);
+  --text-5xl: var(--fs-5xl);
 
   /* Colors — reference :root vars so VS Code shows swatches */
   --color-bg: var(--color-bg);

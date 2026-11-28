@@ -357,6 +357,19 @@ export const TERMINAL_SIDEBAR_WIDTH_PX = 72;
 export const CARD_BAR_EXPANDED_WIDTH_PX = 260;
 /** mptl fork: localStorage key remembering whether the card bar shows names. */
 export const CARD_BAR_EXPANDED_STORAGE_KEY = 'mptl.cardBarExpanded';
+/** mptl fork (Q8 A): localStorage key for the readable-text switch ('clear' | 'pixel'). */
+export const UI_FONT_STORAGE_KEY = 'mptl.uiFont';
+/** mptl fork (Q8 A): the system font stack used for clear text. Keep in step
+ *  with `--ui-font-family` under `[data-ui-font='clear']` in index.css (CSS
+ *  cannot import this). */
+export const CLEAR_FONT_STACK =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+/** mptl fork (Q8 A): canvas text (room signs) in the clear font is drawn at
+ *  this share of the pixel-font size — system letters are taller at the same
+ *  px (x-height measured 28/11: SF 7.4 px at 14 px vs pixel 5.6 px at 18 px). */
+export const CLEAR_FONT_CANVAS_SCALE = 0.75;
+/** mptl fork (Q8 A): smallest canvas text in the clear font. */
+export const CLEAR_FONT_CANVAS_MIN_PX = 12;
 /** mptl fork: how often the card bar and Phiên table refresh idle times. */
 export const SESSION_INFO_REFRESH_MS = 10_000;
 /** Grab width of the drag handle on the panel's left edge. */
@@ -574,3 +587,118 @@ export const VISUAL_VIEWPORT_FULL_EPSILON_PX = 1;
  *  (with an editable focused) = the software keyboard is up. Well above an
  *  address bar collapsing (~56 px), well below any on-screen keyboard. */
 export const KEYBOARD_MIN_HEIGHT_PX = 150;
+
+// ── Cartoon office (mptl fork, Q10/Q11) ─────────────────────
+// Style 2 of docs/design/phong-cach-game: flat casual-game cartoon, drawn by
+// code at screen resolution. Sizes below are in sprite pixels (× zoom).
+/** localStorage key for the office drawing style ('pixel' | 'cartoon'). */
+export const OFFICE_STYLE_STORAGE_KEY = 'mptl.officeStyle';
+/** Dark-brown outline every cartoon shape carries. */
+export const CARTOON_OUTLINE = '#4a3428';
+/** Outline width in sprite px, and its floor in device px. */
+export const CARTOON_OUTLINE_WIDTH = 0.6;
+export const CARTOON_OUTLINE_MIN_DEVICE_PX = 1;
+/** Soft contact shadow under characters, pets and standing furniture. */
+export const CARTOON_SHADOW = 'rgba(0, 0, 0, 0.15)';
+/** Selection / hover outline drawn around a cartoon character. */
+export const CARTOON_SELECTION_OUTLINE = '#ffffff';
+/** Outline ring width around a selected character, in sprite px. */
+export const CARTOON_SELECTION_WIDTH = 1.4;
+/** Floor and wall colours used when a tile carries no colour of its own. */
+export const CARTOON_FLOOR_DEFAULT = '#f3d9a8';
+export const CARTOON_WALL_DEFAULT = '#8fc6c3';
+/** How much darker the plank seams / baseboard are than their base colour (0..1). */
+export const CARTOON_FLOOR_SEAM_DARKEN = 0.06;
+export const CARTOON_WALL_BASE_DARKEN = 0.16;
+export const CARTOON_WALL_TOP_LIGHTEN = 0.12;
+/** Height the wall face rises above its tile (same 3D face as the pixel walls). */
+export const CARTOON_WALL_RISE = 16;
+/** Wall cap thickness and baseboard height, sprite px. */
+export const CARTOON_WALL_CAP = 4;
+export const CARTOON_WALL_BASEBOARD = 3;
+/** Carpet inset and corner radius, sprite px. */
+export const CARTOON_CARPET_INSET = 1;
+export const CARTOON_CARPET_RADIUS = 3;
+
+/** One shirt colour per character palette (0..5); hue shifts turn these. */
+export const CARTOON_SHIRT_COLORS = [
+  '#ff7a59',
+  '#5b8def',
+  '#3ec28f',
+  '#b57edc',
+  '#ffc145',
+  '#ef5d7a',
+] as const;
+/** One hair colour per character palette (0..5). */
+export const CARTOON_HAIR_COLORS = [
+  '#4a2e1f',
+  '#22223a',
+  '#8a5a2b',
+  '#c0583a',
+  '#2f2f2f',
+  '#e0b060',
+] as const;
+export const CARTOON_SKIN = '#ffdcbf';
+export const CARTOON_BLUSH = 'rgba(255, 158, 158, 0.7)';
+export const CARTOON_EYE = '#2a2a2a';
+export const CARTOON_PANTS = '#3b3b55';
+export const CARTOON_BOOK = '#ffd166';
+/** Character proportions, sprite px from the feet (bottom-center anchor). */
+export const CARTOON_HEAD_RADIUS = 6.5;
+export const CARTOON_HEAD_CENTER_Y = 17;
+export const CARTOON_BODY_W = 10;
+export const CARTOON_BODY_H = 8;
+export const CARTOON_BODY_BOTTOM = 3;
+export const CARTOON_LEG_H = 3.5;
+/** Walking bob height and arm swing reach, sprite px. */
+export const CARTOON_WALK_BOB = 1;
+export const CARTOON_ARM_SWING = 1.5;
+
+/** Furniture palette. */
+export const CARTOON_WOOD = '#c98b5b';
+export const CARTOON_WOOD_LIGHT = '#dca274';
+export const CARTOON_WOOD_DARK = '#a8703f';
+export const CARTOON_SHELF = '#b9845a';
+export const CARTOON_BOOK_COLORS = ['#ff7a59', '#5b8def', '#ffd166', '#3ec28f', '#b57edc'] as const;
+export const CARTOON_SCREEN_BODY = '#3b3f5c';
+export const CARTOON_SCREEN_ON = '#7fd3ff';
+export const CARTOON_SCREEN_OFF = '#262a40';
+export const CARTOON_SCREEN_GLINT = 'rgba(255, 255, 255, 0.55)';
+export const CARTOON_LEAF = '#5cbf6a';
+export const CARTOON_LEAF_LIGHT = '#6fd17c';
+export const CARTOON_CACTUS = '#4fa95c';
+export const CARTOON_POT = '#d9774a';
+export const CARTOON_POT_DARK = '#b85f36';
+export const CARTOON_SOFA = '#e06b5b';
+export const CARTOON_SOFA_CUSHION = '#f08a7a';
+export const CARTOON_CHAIR_CUSHION = '#5b8def';
+export const CARTOON_CHAIR_CUSHION_LIGHT = '#7ea6f5';
+export const CARTOON_BOARD = '#ffffff';
+export const CARTOON_BOARD_FRAME = '#c9ccd6';
+export const CARTOON_INK_BLUE = '#5b8def';
+export const CARTOON_INK_RED = '#ff7a59';
+export const CARTOON_CLOCK_FACE = '#fff8ec';
+export const CARTOON_CLOCK_RIM = '#ff7a59';
+export const CARTOON_PAINT_SKY = '#9fd8ff';
+export const CARTOON_PAINT_HILL = '#6fd17c';
+export const CARTOON_PAINT_SUN = '#ffd166';
+export const CARTOON_PAINT_SEA = '#5b8def';
+export const CARTOON_METAL = '#9aa3b5';
+export const CARTOON_METAL_DARK = '#7a8296';
+export const CARTOON_MUG = '#ffffff';
+export const CARTOON_COFFEE = '#7a4a2a';
+export const CARTOON_PAPER = '#fff8ec';
+/** Neutral rounded block for a furniture type with no cartoon drawing. */
+export const CARTOON_BLOCK = '#c9b8a6';
+/** Furniture drawings cached per type + colour + zoom; cache size cap. */
+export const CARTOON_FURNITURE_CACHE_MAX = 400;
+/** Cache padding around a furniture drawing, sprite px (room for the outline). */
+export const CARTOON_FURNITURE_PAD = 2;
+
+/** Pets. */
+export const CARTOON_PET_CLAUDIO = '#e8845c';
+export const CARTOON_PET_CLAUDIO_DARK = '#c96a45';
+export const CARTOON_PET_CAT = '#5a5a6e';
+export const CARTOON_PET_CAT_LIGHT = '#8a8aa0';
+export const CARTOON_PET_BODY_W = 10;
+export const CARTOON_PET_BODY_H = 6;

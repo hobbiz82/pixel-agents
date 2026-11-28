@@ -66,6 +66,20 @@ export interface FurnitureInstance {
   zY: number;
   /** Render-time horizontal flip flag (for mirrored side variants) */
   mirrored?: boolean;
+  /** mptl fork (Q11): what the item is, for the code-drawn cartoon office. */
+  look?: FurnitureLook;
+}
+
+/** mptl fork (Q11): the facts a cartoon drawing needs — the catalog type
+ *  (with its on/off state already applied), the footprint in tiles and the
+ *  item's colour override. Pixel rendering ignores it. */
+export interface FurnitureLook {
+  type: string;
+  footprintW: number;
+  footprintH: number;
+  color?: ColorValue;
+  /** Cartoon wall tiles only: wall neighbours, N=1 E=2 S=4 W=8. */
+  wallMask?: number;
 }
 
 export interface ToolActivity {
