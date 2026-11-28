@@ -16,7 +16,6 @@ import {
   CARTOON_BODY_W,
   CARTOON_BOOK,
   CARTOON_EYE,
-  CARTOON_HAIR_COLORS,
   CARTOON_HEAD_CENTER_Y,
   CARTOON_HEAD_RADIUS,
   CARTOON_LEG_H,
@@ -32,19 +31,10 @@ import {
   CARTOON_SKIN,
   CARTOON_WALK_BOB,
 } from '../../constants.js';
-import type { CartoonPose } from './characterPose.js';
+import type { CartoonPose, ChibiLook } from './characterPose.js';
+import { cartoonMugShotFrame, MUG_SHOT_POSE } from './characterPose.js';
 import { shade } from './colors.js';
 import { beginInk, box, circle, ellipse, roundRectPath, shadow } from './shapes.js';
-
-export interface ChibiLook {
-  shirt: string;
-  hair: string;
-}
-
-export function hairColorFor(palette: number): string {
-  const n = CARTOON_HAIR_COLORS.length;
-  return CARTOON_HAIR_COLORS[((Math.floor(palette) % n) + n) % n];
-}
 
 /** Bounding box of a chibi around its anchor, sprite px (for offscreen ghosts). */
 const BOX_HALF_W = 10;
@@ -262,6 +252,20 @@ function withLayerAlpha(
 export function drawCartoonCharacter(ctx: CanvasRenderingContext2D, d: ChibiDraw): void {
   if (d.scale <= 0) return;
   withLayerAlpha(ctx, d, (c) => drawChibiShapes(c, d.look, d.pose));
+}
+
+/** A card's mug shot (Q12): the same chibi as in the office, standing and
+ *  facing front, cropped to head and shoulders on a square canvas. */
+export function drawCartoonMugShot(
+  ctx: CanvasRenderingContext2D,
+  look: ChibiLook,
+  sidePx: number,
+): void {
+  const { x, y, scale } = cartoonMugShotFrame(sidePx);
+  ctx.clearRect(0, 0, sidePx, sidePx);
+  withLayerAlpha(ctx, { x, y, zoom: scale, scale: 1, alpha: 1 }, (c) =>
+    drawChibiShapes(c, look, MUG_SHOT_POSE),
+  );
 }
 
 export function drawCartoonSelection(

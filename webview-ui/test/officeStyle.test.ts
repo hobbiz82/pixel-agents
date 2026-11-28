@@ -9,12 +9,14 @@ import { describe, expect, it } from 'vitest';
 
 import { OFFICE_STYLE_STORAGE_KEY } from '../src/constants.js';
 import {
+  applyOfficeStyle,
   getOfficeStyle,
   parseOfficeStyle,
   readOfficeStyle,
   saveOfficeStyle,
   sceneStyleFor,
   setOfficeStyle,
+  subscribeOfficeStyle,
 } from '../src/officeStyle.js';
 
 function memoryStore(initial: Record<string, string> = {}) {
@@ -87,5 +89,33 @@ describe('sceneStyleFor', () => {
   it('keeps pixel art when pixel is chosen', () => {
     expect(sceneStyleFor('pixel', false)).toBe('pixel');
     expect(sceneStyleFor('pixel', true)).toBe('pixel');
+  });
+});
+
+// Q12: the agent cards' mug shots follow the chosen style live, so the React
+// side is told when Settings flips it.
+describe('subscribeOfficeStyle', () => {
+  it('tells subscribers about a change, once, and stops after unsubscribe', () => {
+    setOfficeStyle('pixel');
+    const seen: string[] = [];
+    const stop = subscribeOfficeStyle(() => seen.push(getOfficeStyle()));
+    setOfficeStyle('cartoon');
+    setOfficeStyle('cartoon'); // no change, no call
+    setOfficeStyle('pixel');
+    stop();
+    setOfficeStyle('cartoon');
+    expect(seen).toEqual(['cartoon', 'pixel']);
+    setOfficeStyle('pixel');
+  });
+
+  it('notifies on applyOfficeStyle too (the Settings checkbox path)', () => {
+    setOfficeStyle('pixel');
+    let calls = 0;
+    const stop = subscribeOfficeStyle(() => calls++);
+    applyOfficeStyle('cartoon', memoryStore());
+    stop();
+    expect(calls).toBe(1);
+    expect(getOfficeStyle()).toBe('cartoon');
+    setOfficeStyle('pixel');
   });
 });

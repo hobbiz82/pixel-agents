@@ -650,6 +650,11 @@ export const CARTOON_BODY_W = 10;
 export const CARTOON_BODY_H = 8;
 export const CARTOON_BODY_BOTTOM = 3;
 export const CARTOON_LEG_H = 3.5;
+/** Card mug shot in the cartoon style (Q12): a square crop of the front-facing
+ *  chibi, SIDE sprite px wide, its top edge TOP sprite px above the feet — the
+ *  head (top at 23.5) with a little air and the shoulders below it. */
+export const CARTOON_MUGSHOT_SIDE_PX = 18;
+export const CARTOON_MUGSHOT_TOP_PX = 25;
 /** Walking bob height and arm swing reach, sprite px. */
 export const CARTOON_WALK_BOB = 1;
 export const CARTOON_ARM_SWING = 1.5;

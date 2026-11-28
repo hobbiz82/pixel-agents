@@ -7,8 +7,24 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { CARTOON_SHIRT_COLORS, MATRIX_EFFECT_DURATION_SEC } from '../src/constants.js';
-import { cartoonPose, shirtColorFor, spawnScale } from '../src/office/cartoon/characterPose.js';
+import {
+  CARTOON_BODY_BOTTOM,
+  CARTOON_BODY_H,
+  CARTOON_HAIR_COLORS,
+  CARTOON_HEAD_CENTER_Y,
+  CARTOON_HEAD_RADIUS,
+  CARTOON_SHIRT_COLORS,
+  MATRIX_EFFECT_DURATION_SEC,
+} from '../src/constants.js';
+import {
+  cartoonMugShotFrame,
+  cartoonPose,
+  chibiLookFor,
+  hairColorFor,
+  MUG_SHOT_POSE,
+  shirtColorFor,
+  spawnScale,
+} from '../src/office/cartoon/characterPose.js';
 import { CharacterState, Direction } from '../src/office/types.js';
 
 const base = { state: CharacterState.IDLE, dir: Direction.DOWN, frame: 0, reading: false };
@@ -97,5 +113,56 @@ describe('spawnScale', () => {
     expect(spawnScale('despawn', 0)).toBe(1);
     expect(spawnScale('despawn', T)).toBe(0);
     expect(spawnScale('despawn', T / 2)).toBeLessThan(1);
+  });
+});
+
+// Q12: the card mug shot wears the office character's colours and frames its
+// head and shoulders.
+describe('chibiLookFor', () => {
+  it('gives the shirt of shirtColorFor and the hair of hairColorFor', () => {
+    for (let palette = 0; palette < 8; palette++) {
+      for (const hue of [0, 45, 180, 315]) {
+        expect(chibiLookFor(palette, hue)).toEqual({
+          shirt: shirtColorFor(palette, hue),
+          hair: hairColorFor(palette),
+        });
+      }
+    }
+  });
+
+  it('turns the shirt with the hue shift but keeps the hair', () => {
+    const plain = chibiLookFor(2, 0);
+    const shifted = chibiLookFor(2, 120);
+    expect(shifted.shirt).not.toBe(plain.shirt);
+    expect(shifted.hair).toBe(plain.hair);
+  });
+
+  it('wraps palettes beyond the colour lists', () => {
+    expect(hairColorFor(CARTOON_HAIR_COLORS.length)).toBe(CARTOON_HAIR_COLORS[0]);
+    expect(hairColorFor(-1)).toBe(CARTOON_HAIR_COLORS[CARTOON_HAIR_COLORS.length - 1]);
+  });
+});
+
+describe('cartoonMugShotFrame', () => {
+  it('stands the chibi facing front, still', () => {
+    expect(MUG_SHOT_POSE).toEqual(cartoonPose(base));
+  });
+
+  it('fits the whole head inside the square, with the shoulders below it', () => {
+    for (const side of [40, 80, 120]) {
+      const { x, y, scale } = cartoonMugShotFrame(side);
+      expect(x).toBe(side / 2);
+      const headTop = y - (CARTOON_HEAD_CENTER_Y + CARTOON_HEAD_RADIUS) * scale;
+      const headBottom = y - (CARTOON_HEAD_CENTER_Y - CARTOON_HEAD_RADIUS) * scale;
+      const headHalfW = CARTOON_HEAD_RADIUS * scale;
+      expect(headTop).toBeGreaterThan(0);
+      expect(headBottom).toBeLessThan(side);
+      expect(x - headHalfW).toBeGreaterThan(0);
+      expect(x + headHalfW).toBeLessThan(side);
+      // The body's top edge shows (shoulders), the feet do not.
+      const bodyTop = y - (CARTOON_BODY_BOTTOM + CARTOON_BODY_H) * scale;
+      expect(bodyTop).toBeLessThan(side);
+      expect(y).toBeGreaterThan(side);
+    }
   });
 });

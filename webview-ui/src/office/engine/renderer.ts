@@ -41,12 +41,11 @@ import {
 } from '../../constants.js';
 import { getOfficeStyle, type OfficeStyle, sceneStyleFor } from '../../officeStyle.js';
 import { canvasUiFont, getUiFontMode } from '../../uiFont.js';
-import { cartoonPose, facingFor, shirtColorFor, spawnScale } from '../cartoon/characterPose.js';
+import { cartoonPose, chibiLookFor, facingFor, spawnScale } from '../cartoon/characterPose.js';
 import {
   drawCartoonCharacter,
   drawCartoonPet,
   drawCartoonSelection,
-  hairColorFor,
 } from '../cartoon/characters.js';
 import { drawCartoonFurniture } from '../cartoon/furniture.js';
 import {
@@ -540,7 +539,7 @@ function pushCartoonCharacter(
   const charZY = ch.y + TILE_SIZE / 2 + CHARACTER_Z_SORT_OFFSET;
   const alpha = ch.isHeadless && ghostHeadlessAgents ? HEADLESS_CHARACTER_ALPHA : 1;
   const scale = spawnScale(ch.matrixEffect, ch.matrixEffectTimer);
-  const look = { shirt: shirtColorFor(ch.palette, ch.hueShift), hair: hairColorFor(ch.palette) };
+  const look = chibiLookFor(ch.palette, ch.hueShift);
 
   const isSelected = selectedAgentId !== null && ch.id === selectedAgentId;
   const isHovered = hoveredAgentId !== null && ch.id === hoveredAgentId;
