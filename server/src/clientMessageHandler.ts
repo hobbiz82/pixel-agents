@@ -26,6 +26,7 @@ import { collectDirectorySuggestions } from './directorySuggestions.js';
 import { hostDirectory } from './hostDirectory.js';
 import { readLayoutFromFile, writeLayoutToFile } from './layoutPersistence.js';
 import { type MachineRamBoard, machineRamReply } from './machineRam.js';
+import { sendPastSessions, trashPastSessions } from './pastSessions.js';
 import type { ConsentEffects } from './providers/hook/consentExecutor.js';
 import { applyConsentChoice } from './providers/hook/consentExecutor.js';
 import { hooksConsentRequest } from './providers/hook/consentGate.js';
@@ -266,6 +267,14 @@ export function handleClientMessage(
 
     case 'requestTokenUsage':
       send(tokenUsageReply(msg.id as number, ctx.store.get(msg.id as number)));
+      break;
+
+    case 'requestPastSessions':
+      void sendPastSessions(send, ctx.store, ctx.archiveIO);
+      break;
+
+    case 'trashPastSessions':
+      void trashPastSessions(msg.sessionIds, send, ctx.store, ctx.archiveIO, ctx.trashIO);
       break;
 
     // ── mptl fork (Đ3): quota · approvals · notifications ──

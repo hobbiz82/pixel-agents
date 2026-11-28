@@ -10,14 +10,29 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
+/** window.localStorage, or undefined when even reading the property throws
+ *  (or there is no window: the Node test runner). */
+export function browserStorage(): StorageLike | undefined {
+  try {
+    return (globalThis as { localStorage?: StorageLike }).localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface SavedView {
   name: string;
   query: TableQuery;
 }
 
 export const MAX_VIEWS = 10;
-const QUERY_KEY = 'mptl.sessions.query';
-const VIEWS_KEY = 'mptl.sessions.views';
+
+/** Which tab of the Phiên table: live sessions, or ended ones (pastSessions.ts). */
+export type TableScope = 'live' | 'past';
+const KEYS: Record<TableScope, { query: string; views: string }> = {
+  live: { query: 'mptl.sessions.query', views: 'mptl.sessions.views' },
+  past: { query: 'mptl.sessions.past.query', views: 'mptl.sessions.past.views' },
+};
 
 function read(s: StorageLike | undefined, key: string): unknown {
   try {
@@ -36,17 +51,21 @@ function write(s: StorageLike | undefined, key: string, value: unknown): void {
   }
 }
 
-export function loadLastQuery(s: StorageLike | undefined): TableQuery {
-  const raw = read(s, QUERY_KEY);
+export function loadLastQuery(s: StorageLike | undefined, scope: TableScope = 'live'): TableQuery {
+  const raw = read(s, KEYS[scope].query);
   return raw ? parseQuery(raw) : DEFAULT_QUERY;
 }
 
-export function saveLastQuery(s: StorageLike | undefined, q: TableQuery): void {
-  write(s, QUERY_KEY, q);
+export function saveLastQuery(
+  s: StorageLike | undefined,
+  q: TableQuery,
+  scope: TableScope = 'live',
+): void {
+  write(s, KEYS[scope].query, q);
 }
 
-export function loadViews(s: StorageLike | undefined): SavedView[] {
-  const raw = read(s, VIEWS_KEY);
+export function loadViews(s: StorageLike | undefined, scope: TableScope = 'live'): SavedView[] {
+  const raw = read(s, KEYS[scope].views);
   if (!Array.isArray(raw)) return [];
   const out: SavedView[] = [];
   for (const v of raw) {
@@ -58,18 +77,27 @@ export function loadViews(s: StorageLike | undefined): SavedView[] {
   return out.slice(-MAX_VIEWS);
 }
 
-export function saveView(s: StorageLike | undefined, name: string, q: TableQuery): void {
+export function saveView(
+  s: StorageLike | undefined,
+  name: string,
+  q: TableQuery,
+  scope: TableScope = 'live',
+): void {
   const clean = name.trim().slice(0, 40);
   if (!clean) return;
-  const views = loadViews(s).filter((v) => v.name !== clean);
+  const views = loadViews(s, scope).filter((v) => v.name !== clean);
   views.push({ name: clean, query: q });
-  write(s, VIEWS_KEY, views.slice(-MAX_VIEWS));
+  write(s, KEYS[scope].views, views.slice(-MAX_VIEWS));
 }
 
-export function deleteView(s: StorageLike | undefined, name: string): void {
+export function deleteView(
+  s: StorageLike | undefined,
+  name: string,
+  scope: TableScope = 'live',
+): void {
   write(
     s,
-    VIEWS_KEY,
-    loadViews(s).filter((v) => v.name !== name),
+    KEYS[scope].views,
+    loadViews(s, scope).filter((v) => v.name !== name),
   );
 }

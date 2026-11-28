@@ -61,7 +61,9 @@ export type ServerMessage =
   | TerminalAvailability
   | TerminalSessionOpened
   | TerminalSessionClosed
-  | AgentDiagnostics;
+  | AgentDiagnostics
+  | PastSessions
+  | PastSessionsTrashed;
 
 export type ClientMessage =
   | WebviewReady
@@ -103,7 +105,9 @@ export type ClientMessage =
   | SetAssistSettings
   | PageVisibility
   | RequestMachineRam
-  | RequestTokenUsage;
+  | RequestTokenUsage
+  | RequestPastSessions
+  | TrashPastSessions;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -701,6 +705,38 @@ export interface AgentDiagnostics {
   agents: Record<string, any>[];
 }
 
+export interface PastSessions {
+  type: 'pastSessions';
+  sessions: PastSessionEntry[];
+  total: number;
+  failed?: boolean;
+}
+
+export interface PastSessionEntry {
+  sessionId: string;
+  title?: string;
+  lastPrompt?: string;
+  cwd?: string;
+  project?: string;
+  folder?: string;
+  lastActivity?: number;
+  updatedAt: number;
+  sizeBytes: number;
+  transcriptBytes: number;
+  sideBytes: number;
+  historyBytes: number;
+  archived: boolean;
+  inClaudeApp?: boolean;
+}
+
+export interface PastSessionsTrashed {
+  type: 'pastSessionsTrashed';
+  total: number;
+  ok: number;
+  items: number;
+  refused: Record<string, number>;
+}
+
 export interface WebviewReady {
   type: 'webviewReady';
 }
@@ -845,10 +881,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_422[];
+  stop?: AnonymousSchema_446[];
 }
 
-export interface AnonymousSchema_422 {
+export interface AnonymousSchema_446 {
   pid: number;
   start: string;
 }
@@ -917,4 +953,13 @@ export interface RequestMachineRam {
 export interface RequestTokenUsage {
   type: 'requestTokenUsage';
   id: number;
+}
+
+export interface RequestPastSessions {
+  type: 'requestPastSessions';
+}
+
+export interface TrashPastSessions {
+  type: 'trashPastSessions';
+  sessionIds: string[];
 }

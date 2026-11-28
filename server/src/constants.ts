@@ -202,3 +202,9 @@ export const FOOTPRINT_TAIL_BYTES = 1024 * 1024;
 export const FOOTPRINT_REMEMBERED = 50;
 /** Longest wait for `open -R` to hand the path to Finder. */
 export const FOOTPRINT_REVEAL_TIMEOUT_MS = 10_000;
+
+// ── mptl fork: ended sessions (pastSessions.ts) ──
+/** Most ended sessions one pastSessions message carries (newest first); `total` counts all. */
+export const PAST_SESSIONS_MAX = 1000;
+/** A last prompt longer than this is cut, ending in "…". */
+export const PAST_SESSION_PROMPT_MAX_CHARS = 200;
