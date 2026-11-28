@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chọn giao diện Pixel Agents</title>
+<style>
+@font-face {
+  font-family: 'FS Pixel Sans';
+  src: url(__PIXELFONT__) format('truetype');
+}
+:root {
+  /* Same palette as webview-ui/src/index.css */
+  --bg: #1e1e2e; --bg-dark: #181828; --border: #4a4a6a; --accent: #6030ff; --accent-b: #746fff;
+  --text: rgba(255,255,255,.9); --muted: rgba(255,255,255,.5);
+  --btn: rgb(53,52,69); --warn: #ff8d14; --perm: #cca700; --active: #3794ff; --ok: #89d185; --danger: #d14249;
+  /* Proposed "clear" tokens (em đề xuất) */
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --c-panel: rgba(30,30,46,.97); --c-line: #3a3a5c; --c-text: #ececf6; --c-muted: #a9a9c6;
+  --c-radius: 10px; --c-shadow: 0 8px 28px rgba(0,0,0,.45);
+  --c-xs: 14px; --c-sm: 15px; --c-base: 16px;
+  --page-bg: #0e0e18; --page-text: #e6e6f2; --page-muted: #a3a3bf; --page-line: #2c2c46;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page-bg); color: var(--page-text); font-family: var(--ui-font); font-size: 15px; line-height: 1.5; }
+.chooser { position: sticky; top: 0; z-index: 100; background: #121220; border-bottom: 1px solid var(--page-line); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.chooser h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+.group[hidden] { display: none; }
+.group { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--page-muted); }
+.seg { display: inline-flex; border: 1px solid #3a3a5a; border-radius: 8px; overflow: hidden; }
+.seg button { all: unset; cursor: pointer; padding: 7px 12px; font-size: 14px; color: #cfcfe6; }
+.seg button + button { border-left: 1px solid #3a3a5a; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.seg button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: #cfcfe6; cursor: pointer; }
+.hint { font-size: 13px; color: var(--page-muted); }
+.stage { padding: 16px 0; overflow-x: auto; }
+.frame { position: relative; overflow: hidden; margin: 0 auto; background: #12121c; outline: 1px solid #34344e; }
+.ruler { text-align: center; font-size: 12px; color: var(--page-muted); margin-bottom: 6px; }
+.office { position: absolute; inset: 0; }
+.office canvas, .office svg { position: absolute; left: 0; top: 0; }
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.notes { max-width: 1100px; margin: 8px auto 48px; padding: 0 16px; }
+.notes h2 { font-size: 18px; margin: 28px 0 8px; }
+.notes p { margin: 6px 0; color: #d6d6e8; }
+.notes .ev { background: #17172a; border: 1px solid var(--page-line); border-radius: 10px; padding: 12px 14px; margin: 12px 0; font-size: 14px; }
+.notes table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+.notes th, .notes td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--page-line); }
+.notes th { color: var(--page-muted); font-weight: 600; }
+.notes td:first-child { white-space: nowrap; font-weight: 600; }
+.star { color: #ffd166; }
+
+/* ---------- Look: current pixel UI ---------- */
+.look-pixel .ui, .look-pixel .ui * { font-family: 'FS Pixel Sans', sans-serif; }
+.look-pixel .panel { background: var(--bg); border: 2px solid var(--border); box-shadow: 2px 2px 0 #0a0a14; border-radius: 0; color: var(--text); }
+.look-pixel .btn { background: var(--btn); border: 2px solid transparent; color: var(--text); font-size: 20px; padding: 2px 10px; border-radius: 0; box-shadow: 2px 2px 0 #0a0a14; }
+.look-pixel .t-title, .look-pixel .t-sm { font-size: 20px; }
+.look-pixel .t-xs { font-size: 18px; }
+.look-pixel .t-2xs { font-size: 16px; }
+.look-pixel .muted { color: var(--muted); }
+.look-pixel .bar { height: 16px; background: var(--bg-dark); border: 1px solid var(--border); }
+.look-pixel .bar i { background: var(--accent); }
+.look-pixel .lbl { background: rgba(30,30,46,.85); border: 1px solid var(--border); padding: 1px 6px; color: var(--text); text-align: center; }
+.look-pixel .lbl .n { font-size: 22px; line-height: 1; }
+.look-pixel .lbl .m { font-size: 16px; line-height: 1.1; color: var(--muted); }
+.look-pixel .card { border-bottom: 2px solid var(--border); }
+.look-pixel .card .n { font-size: 20px; }
+.look-pixel .card .m { font-size: 18px; }
+
+/* ---------- Look: clear UI (A, B, C) ---------- */
+.look-clear .ui, .look-clear .ui * { font-family: var(--ui-font); }
+.look-clear .ui { font-variant-numeric: tabular-nums; }
+.look-clear .panel { background: var(--c-panel); border: 1px solid var(--c-line); box-shadow: var(--c-shadow); border-radius: var(--c-radius); color: var(--c-text); }
+.look-clear .btn { background: #34344c; border: 1px solid #45456a; color: var(--c-text); font-size: 14px; font-weight: 550; padding: 5px 10px; border-radius: 7px; }
+.look-clear .t-title { font-size: var(--c-base); font-weight: 650; }
+.look-clear .t-sm { font-size: var(--c-sm); }
+.look-clear .t-xs { font-size: var(--c-xs); }
+.look-clear .t-2xs { font-size: 13px; }
+.look-clear .muted { color: var(--c-muted); }
+.look-clear .bar { height: 8px; background: #151524; border-radius: 4px; overflow: hidden; }
+.look-clear .bar i { background: linear-gradient(90deg, #746fff, #9b8cff); border-radius: 4px; }
+.look-clear .lbl { background: rgba(18,18,30,.9); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 3px 10px 3px 8px; color: #fff; display: flex; align-items: center; gap: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.look-clear .lbl .n { font-size: 14px; font-weight: 650; }
+.look-clear .lbl .m { font-size: 13px; color: var(--c-muted); }
+.look-clear .card { border-bottom: 1px solid var(--c-line); }
+.look-clear .card .n { font-size: 15px; font-weight: 650; }
+.look-clear .card .m { font-size: 13px; }
+
+/* shared structure */
+.btn { cursor: default; white-space: nowrap; }
+.lbl { position: absolute; transform: translate(-50%, -100%); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.s-run { background: var(--active); } .s-wait { background: var(--perm); } .s-idle { background: #7b7b96; }
+.c-wait { color: #f0c43a !important; } .c-run { color: #6fb2ff !important; } .c-old { color: var(--warn) !important; }
+.ram { position: absolute; left: 10px; top: 10px; width: 460px; max-height: 75%; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 5; }
+.look-pixel .ram { gap: 16px; padding: 24px; }
+.ram table { width: 100%; border-collapse: collapse; }
+.ram th { text-align: left; font-weight: normal; padding: 4px 12px 4px 0; }
+.ram td { padding: 4px 12px 4px 0; }
+.look-clear .ram tr + tr td { border-top: 1px solid #2c2c46; }
+.bar i { display: block; height: 100%; }
+.cardbar { position: absolute; z-index: 4; display: flex; }
+.cardbar.side { right: 0; top: 0; bottom: 0; width: 250px; flex-direction: column; }
+.cardbar.bottom { left: 0; right: 0; bottom: 0; height: 108px; flex-direction: row; overflow: hidden; padding: 8px; gap: 8px; }
+.cardbar .filters { display: flex; gap: 8px; padding: 8px; }
+.card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-width: 0; }
+.card .txt { min-width: 0; }
+.card .n, .card .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.cardbar.bottom .card { width: 168px; flex: none; border: none; border-radius: 10px; }
+.look-pixel .cardbar.bottom .card { border: 2px solid var(--border); border-radius: 0; background: var(--bg); }
+.look-clear .cardbar.bottom .card { background: var(--c-panel); border: 1px solid var(--c-line); }
+.cardbar.side .card.sel { background: rgba(96,48,255,.25); }
+.mug { width: 44px; height: 44px; flex: none; background-repeat: no-repeat; image-rendering: pixelated; }
+.look-clear .mug { border-radius: 50%; background-color: #2a2a40; }
+.toolbar { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; padding: 4px; z-index: 4; align-items: center; }
+.ver { padding: 0 6px; }
+.roomlist { position: absolute; z-index: 3; }
+.roomlist.side { left: 10px; top: 10px; bottom: 70px; width: 210px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.roomlist.top { left: 8px; right: 8px; top: 8px; display: flex; gap: 6px; padding: 6px; overflow: hidden; }
+.room { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+.room.on { background: rgba(96,48,255,.3); }
+.daynight { position: absolute; z-index: 3; display: inline-flex; border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; background: var(--c-panel); }
+.daynight span { padding: 5px 12px; font-size: 13px; color: var(--c-muted); }
+.daynight span.on { background: #34344c; color: #fff; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+</style>
+</head>
+<body>
+<div class="chooser" role="toolbar" aria-label="Chọn kiểu giao diện">
+  <h1>Chọn giao diện — Pixel Agents</h1>
+  <div class="group">Kiểu
+    <div class="seg" id="seg-look">
+      <button data-v="current">Hiện tại</button>
+      <button data-v="A">A · Chữ rõ</button>
+      <button data-v="B">B · Văn phòng nét</button>
+      <button data-v="C">C · Cảnh isometric</button>
+    </div>
+  </div>
+  <div class="group">Bề ngang
+    <div class="seg" id="seg-width">
+      <button data-v="1440">1440 px</button>
+      <button data-v="768">768 px</button>
+    </div>
+  </div>
+  <label class="chk"><input type="checkbox" id="chk-ram" checked> Mở khung RAM</label>
+  <div class="group" id="grp-night" hidden>Ánh sáng
+    <div class="seg" id="seg-night">
+      <button data-v="day">Ngày</button>
+      <button data-v="night">Đêm</button>
+    </div>
+  </div>
+  <span class="hint">Khung bên dưới hiển thị đúng 1:1; nếu cửa sổ hẹp hơn thì anh kéo ngang.</span>
+</div>
+
+<div class="stage">
+  <div class="ruler" id="ruler"></div>
+  <div class="frame" id="frame"></div>
+</div>
+
+<div class="notes" id="notes"></div>
+
+<script>
+const ASSETS = __ASSETS__;
+
+/* ---------- Mock data (tên giả, không phải phiên thật) ---------- */
+const ROOMS = ['pixel-agents', 'kho-hang', 'ke-toan', 'web-ban-hang', 'lab-test', 'bao-cao'];
+const AGENTS = [
+  { name: 'pixel-agents', tool: 'Claude', st: 'run', text: 'Đang sửa renderer.ts', room: 0, seat: 0, pal: 0 },
+  { name: 'giao-dien-net', tool: 'Claude', st: 'wait', text: 'Chờ anh', room: 0, seat: 1, pal: 1 },
+  { name: 'pixel-ram', tool: 'Claude', st: 'idle', text: 'Rảnh 40 phút', room: 0, seat: -1, pal: 4 },
+  { name: 'kho-ton-kho', tool: 'Codex', st: 'run', text: 'Đang chạy test', room: 1, seat: 0, pal: 2 },
+  { name: 'kho-nhap-xuat', tool: 'Claude', st: 'idle', text: 'Rảnh 3 giờ', room: 1, seat: -1, pal: 3 },
+  { name: 'ke-toan-luong', tool: 'Claude', st: 'idle', text: 'Rảnh 2 ngày', old: true, room: 2, seat: -1, pal: 5 },
+  { name: 'web-checkout', tool: 'Claude', st: 'run', text: 'Đang đọc page.tsx', room: 3, seat: 1, pal: 0 },
+  { name: 'web-seo', tool: 'Codex', st: 'idle', text: 'Rảnh 26 giờ', old: true, room: 3, seat: -1, pal: 2 },
+  { name: 'lab-e2e', tool: 'Claude', st: 'wait', text: 'Chờ anh', room: 4, seat: 0, pal: 1 },
+  { name: 'bao-cao-thang', tool: 'Claude', st: 'idle', text: 'Rảnh 40 phút', room: 5, seat: 1, pal: 3 },
+];
+const ORDER = { wait: 0, run: 1, idle: 2 };
+const SORTED = [...AGENTS].sort((a, b) => ORDER[a.st] - ORDER[b.st]);
+const RAM_KINDS = [
+  ['Claude (engine)', 1, '812 MB', 42], ['Chrome DevTools MCP', 2, '420 MB', 22],
+  ['Dev server (next, vite)', 1, '380 MB', 20], ['Supabase MCP', 1, '190 MB', 10], ['Node khác', 2, '110 MB', 6],
+];
+const RAM_ROWS = [
+  ['Dev server (next, vite)', '48213', '380 MB', '26 giờ', true],
+  ['Chrome DevTools MCP', '47102', '260 MB', '3 giờ', false],
+  ['Chrome DevTools MCP', '47110', '160 MB', '3 giờ', false],
+  ['Supabase MCP', '47095', '190 MB', '3 giờ', false],
+  ['Node khác', '49001', '70 MB', '12 phút', false],
+];
+const SHIRT = ['#4f86f7', '#e0645c', '#4fbf78', '#e5a93b', '#9b6be0', '#3fb8c4'];
+const HAIR = ['#2b1d14', '#6b3e1f', '#d9a441', '#1a1a1a', '#8a4b2a', '#3b2a20'];
+const SKIN = ['#f2c9a0', '#d9a07a', '#f5d3b3', '#c68863', '#eec09a', '#e3b08a'];
+const ST_COLOR = { run: '#3794ff', wait: '#f0c43a', idle: '#8a8aa6' };
+
+const state = { look: 'A', width: 1440, ram: true, night: false };
+const imgs = {};
+const T = 16, S = 2, TP = T * S; // art tile, CSS px per art px, CSS px per tile
+const ROOM_W = 11, ROOM_H = 9, COLS = 37, ROWS = 23;
+const OFFICE_W = COLS * TP, OFFICE_H = ROWS * TP;
+
+function loadAll() {
+  return Promise.all(Object.entries(ASSETS).map(([k, src]) => new Promise((res) => {
+    const im = new Image(); im.onload = () => { imgs[k] = im; res(); }; im.onerror = res; im.src = src;
+  })));
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const roomOrigin = (i) => ({ col: 1 + (i % 3) * 12, row: 2 + Math.floor(i / 3) * 11 });
+const statusClass = (a) => (a.st === 'wait' ? 'c-wait' : a.st === 'run' ? 'c-run' : a.old ? 'c-old' : '');
+
+/* Where each character stands, in office CSS px (feet / head top). */
+function agentSpot(a) {
+  const o = roomOrigin(a.room);
+  if (a.seat >= 0) {
+    const c = o.col + (a.seat === 0 ? 1 : 6) + 1;
+    return { x: (c + 0.5) * TP, headY: (o.row + 3) * TP - 4 * S, seated: true };
+  }
+  const c = o.col + 5;
+  return { x: (c + 0.5) * TP, headY: (o.row + 5) * TP, seated: false };
+}
+
+/* ---------- Pixel office (canvas, same assets as the app) ---------- */
+const FLOORS = [['#9a6a46', '#8f6141'], ['#6e5f8f', '#665886'], ['#4f7a5a', '#4a7354'], ['#9a6a46', '#8f6141'], ['#7a6a5a', '#726354'], ['#6e5f8f', '#665886']];
+function drawPixelOffice(ctx, look, tick) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#1b1a2a'; ctx.fillRect(0, 0, OFFICE_W, OFFICE_H);
+  const put = (im, col, row, dx = 0, dy = 0) => { if (im) ctx.drawImage(im, col * TP + dx * S, row * TP + dy * S, im.width * S, im.height * S); };
+  ROOMS.forEach((name, i) => {
+    const o = roomOrigin(i);
+    for (let r = 0; r < ROOM_H; r++) for (let c = 0; c < ROOM_W; c++) {
+      ctx.fillStyle = FLOORS[i][(r + c) % 2]; ctx.fillRect((o.col + c) * TP, (o.row + r) * TP, TP, TP);
+      ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect((o.col + c) * TP, (o.row + r) * TP + TP - S, TP, S);
+    }
+    ctx.fillStyle = '#3d3a55'; ctx.fillRect(o.col * TP, (o.row - 2) * TP, ROOM_W * TP, 2 * TP);
+    ctx.fillStyle = '#4a4766'; ctx.fillRect(o.col * TP, (o.row - 2) * TP, ROOM_W * TP, 3 * S);
+    ctx.fillStyle = '#2e2b42'; ctx.fillRect(o.col * TP, o.row * TP - 2 * S, ROOM_W * TP, 2 * S);
+    put(imgs.whiteboard, o.col + 1, o.row - 2);
+    put(imgs.bookshelf, o.col + 8, o.row - 1);
+    [0, 1].forEach((seat) => {
+      const c = o.col + (seat === 0 ? 1 : 6);
+      const ag = AGENTS.find((a) => a.room === i && a.seat === seat);
+      put(imgs.desk, c, o.row + 2);
+      put(ag && ag.st !== 'idle' ? imgs.pcOn : imgs.pcOff, c + 1, o.row + 1, 0, 6);
+      if (ag) {
+        const frame = 3 + (ag.st === 'run' ? tick % 2 : 0);
+        ctx.drawImage(imgs['char' + (ag.pal % 6)], frame * 16, 32, 16, 32, (c + 1) * TP, (o.row + 3) * TP - 4 * S, 16 * S, 32 * S);
+      }
+      put(imgs.chairBack, c + 1, o.row + 3, 0, 8);
+    });
+    AGENTS.filter((a) => a.room === i && a.seat < 0).forEach((a) => {
+      const sp = agentSpot(a);
+      ctx.drawImage(imgs['char' + (a.pal % 6)], 0, 0, 16, 32, sp.x - 8 * S, sp.headY, 16 * S, 32 * S);
+    });
+    put(imgs.plant, o.col, o.row + 6, 0, 0);
+    put(imgs.largePlant, o.col + 9, o.row + 6, 0, -16);
+    // room sign (renderer.ts draws it with the pixel font today)
+    const fs = look === 'pixel' ? 16 : 14;
+    ctx.font = look === 'pixel' ? `bold ${fs}px 'FS Pixel Sans'` : `600 ${fs}px ${getComputedStyle(document.body).getPropertyValue('--ui-font')}`;
+    const tw = ctx.measureText(name).width;
+    const cx = (o.col + 5.5) * TP, cy = (o.row - 1.4) * TP;
+    if (look === 'pixel') {
+      ctx.fillStyle = '#2a1d14'; ctx.fillRect(cx - tw / 2 - 8, cy - 12, tw + 16, 24);
+      ctx.fillStyle = '#5c3d26'; ctx.fillRect(cx - tw / 2 - 6, cy - 10, tw + 12, 20);
+    } else {
+      ctx.fillStyle = 'rgba(18,18,30,.88)';
+      roundRect(ctx, cx - tw / 2 - 12, cy - 13, tw + 24, 26, 13); ctx.fill();
+    }
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(name, cx, cy + 1);
+  });
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+/* ---------- B: flat HD office (SVG drawn by code) ---------- */
+const FLAT_FLOORS = ['#cdb79c', '#aab8c8', '#b8c5a7', '#cfb6b2', '#b9b0d1', '#c9c0a8'];
+function flatPerson(x, y, a, view) {
+  const ring = a.st === 'idle' ? '' : `<circle cx="${x}" cy="${y}" r="15" fill="none" stroke="${ST_COLOR[a.st]}" stroke-width="3" ${a.st === 'run' ? 'class="pulse"' : ''}/>`;
+  const sh = SHIRT[a.pal], hair = HAIR[a.pal], skin = SKIN[a.pal];
+  if (view === 'back') {
+    return `<ellipse cx="${x}" cy="${y + 13}" rx="16" ry="9" fill="${sh}"/>${ring}<circle cx="${x}" cy="${y}" r="10.5" fill="${hair}"/>`;
+  }
+  return `<ellipse cx="${x}" cy="${y + 26}" rx="13" ry="4" fill="rgba(0,0,0,.18)"/><rect x="${x - 12}" y="${y + 6}" width="24" height="20" rx="9" fill="${sh}"/>${ring}<circle cx="${x}" cy="${y}" r="10.5" fill="${skin}"/><path d="M${x - 10.5} ${y - 1} a10.5 10.5 0 0 1 21 0 q-10.5 -5 -21 0z" fill="${hair}"/>`;
+}
+function plantSvg(x, y, s = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="8" r="9" fill="#b5653d"/><circle cx="-7" cy="-2" r="8" fill="#3f8f55"/><circle cx="7" cy="-3" r="8" fill="#4ea866"/><circle cx="0" cy="-9" r="8" fill="#5bbd73"/><circle cx="0" cy="0" r="6" fill="#47a05f"/></g>`;
+}
+function drawFlatOffice() {
+  let s = `<svg width="${OFFICE_W}" height="${OFFICE_H}" viewBox="0 0 ${OFFICE_W} ${OFFICE_H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Văn phòng vẽ phẳng">
+  <defs><filter id="sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".25"/></filter>
+  <radialGradient id="lamp"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="${TP}" height="${TP}" patternUnits="userSpaceOnUse"><path d="M${TP} 0H0V${TP}" fill="none" stroke="#000" stroke-opacity=".06"/></pattern>
+  <radialGradient id="glowB"><stop offset="0" stop-color="#64b5ff" stop-opacity=".45"/><stop offset="1" stop-color="#64b5ff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glowY"><stop offset="0" stop-color="#ffd27a" stop-opacity=".45"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>
+  <rect width="100%" height="100%" fill="#16151f"/>`;
+  ROOMS.forEach((name, i) => {
+    const o = roomOrigin(i), X = o.col * TP, Y = o.row * TP, W = ROOM_W * TP, H = ROOM_H * TP;
+    s += `<rect x="${X}" y="${Y}" width="${W}" height="${H}" fill="${FLAT_FLOORS[i]}"/><rect x="${X}" y="${Y}" width="${W}" height="${H}" fill="url(#grid)"/>`;
+    s += `<ellipse cx="${X + W / 2}" cy="${Y + H / 2}" rx="${W * 0.55}" ry="${H * 0.6}" fill="url(#lamp)"/>`;
+    s += `<rect x="${X}" y="${Y - 2 * TP}" width="${W}" height="${2 * TP}" fill="#2f2d42"/><rect x="${X}" y="${Y - 2 * TP}" width="${W}" height="6" fill="#403d5a"/><rect x="${X}" y="${Y - 8}" width="${W}" height="8" fill="#000" opacity=".18"/>`;
+    s += `<rect x="${X + TP + 4}" y="${Y - 2 * TP + 12}" width="${2 * TP - 8}" height="${TP + 8}" rx="3" fill="#f4f4f8"/><path d="M${X + TP + 12} ${Y - 2 * TP + 24}h30M${X + TP + 12} ${Y - 2 * TP + 32}h22M${X + TP + 12} ${Y - 2 * TP + 40}h34" stroke="#6b8cff" stroke-width="2.5" stroke-linecap="round"/>`;
+    s += `<rect x="${X + 8 * TP}" y="${Y - TP - 4}" width="${2 * TP}" height="${TP}" rx="2" fill="#5a3d2b"/>` + ['#e0645c', '#4f86f7', '#e5a93b', '#4fbf78', '#9b6be0', '#e0645c', '#3fb8c4'].map((c, k) => `<rect x="${X + 8 * TP + 4 + k * 8}" y="${Y - TP + 1}" width="6" height="${TP - 10}" rx="1" fill="${c}"/>`).join('');
+    [0, 1].forEach((seat) => {
+      const c = o.col + (seat === 0 ? 1 : 6), dx = c * TP, ag = AGENTS.find((a) => a.room === i && a.seat === seat);
+      const mx = (c + 1.5) * TP;
+      if (ag && ag.st !== 'idle') s += `<ellipse cx="${mx}" cy="${Y + 2.6 * TP}" rx="58" ry="40" fill="url(#${ag.st === 'wait' ? 'glowY' : 'glowB'})"/>`;
+      s += `<g filter="url(#sh)"><rect x="${dx + 4}" y="${Y + 2 * TP + 4}" width="${3 * TP - 8}" height="${1.4 * TP}" rx="7" fill="#8a5d3b"/><rect x="${dx + 7}" y="${Y + 2 * TP + 7}" width="${3 * TP - 14}" height="${1.4 * TP - 10}" rx="5" fill="#a8744d"/></g>`;
+      const scr = !ag || ag.st === 'idle' ? '#2a2a3a' : ag.st === 'wait' ? '#ffd27a' : '#64b5ff';
+      s += `<rect x="${mx - 19}" y="${Y + 2 * TP + 8}" width="38" height="24" rx="4" fill="#1c1c28"/><rect x="${mx - 16}" y="${Y + 2 * TP + 11}" width="32" height="18" rx="2" fill="${scr}"/><rect x="${mx - 14}" y="${Y + 2 * TP + 36}" width="28" height="6" rx="2" fill="#e4e4ec"/>`;
+      if (ag) s += flatPerson(mx, Y + 4 * TP - 2, ag, 'back');
+      s += `<rect x="${mx - 15}" y="${Y + 4 * TP + 16}" width="30" height="12" rx="5" fill="#3b3b52"/>`;
+    });
+    AGENTS.filter((a) => a.room === i && a.seat < 0).forEach((a) => { const sp = agentSpot(a); s += flatPerson(sp.x, sp.headY + 14, a, 'front'); });
+    s += plantSvg(X + 0.5 * TP, Y + 7 * TP) + plantSvg(X + 9.9 * TP, Y + 7.4 * TP, 1.4);
+    s += `<rect x="${X + 3.5 * TP}" y="${Y + 6 * TP}" width="${4 * TP}" height="${2.2 * TP}" rx="12" fill="#000" opacity=".07"/>`;
+    const tw = name.length * 7.6 + 30;
+    s += `<rect x="${X + W / 2 - tw / 2}" y="${Y - 1.4 * TP - 13}" width="${tw}" height="26" rx="13" fill="rgba(18,18,30,.9)"/><text x="${X + W / 2}" y="${Y - 1.4 * TP + 1}" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-size="13.5" font-weight="650" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">${esc(name)}</text>`;
+  });
+  return s + '</svg>';
+}
+
+/* ---------- C: isometric room scene (SVG drawn by code, stand-in for painted art) ---------- */
+function drawIsoScene(roomIdx, night) {
+  const OX = 450, OY = 150, HW = 40, HH = 20;
+  const iso = (x, y, z = 0) => [OX + (x - y) * HW, OY + (x + y) * HH - z];
+  const P = (...pts) => pts.map((p) => p.join(',')).join(' ');
+  const poly = (pts, fill, extra = '') => `<polygon points="${P(...pts)}" fill="${fill}" ${extra}/>`;
+  const box = (x, y, w, d, h, z, top, left, right) =>
+    poly([iso(x, y, z + h), iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], top) +
+    poly([iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], left) +
+    poly([iso(x + w, y, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x + w, y, z + h)], right);
+  const RW = 8, RD = 7, WH = 150;
+  const wallL = night ? '#3b3653' : '#efe4d4', wallR = night ? '#332f49' : '#e3d6c3';
+  let s = `<svg viewBox="150 -40 640 520" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Phòng isometric">
+  <defs>
+   <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${night ? '#0d1638' : '#8fd0ff'}"/><stop offset="1" stop-color="${night ? '#24305e' : '#d9f0ff'}"/></linearGradient>
+   <linearGradient id="floor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${night ? '#6d5642' : '#d8b48c'}"/><stop offset="1" stop-color="${night ? '#57442f' : '#c49a6c'}"/></linearGradient>
+   <radialGradient id="sun" cx=".35" cy=".25" r=".8"><stop offset="0" stop-color="#fff6dc" stop-opacity="${night ? 0 : .55}"/><stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient>
+   <radialGradient id="warm"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".55"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient>
+   <radialGradient id="blue"><stop offset="0" stop-color="#6cc0ff" stop-opacity=".6"/><stop offset="1" stop-color="#6cc0ff" stop-opacity="0"/></radialGradient>
+   <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <rect x="0" y="-100" width="1000" height="800" fill="${night ? '#0f1020' : '#1d1d2e'}"/>`;
+  // floor + walls
+  s += poly([iso(0, 0), iso(RW, 0), iso(RW, RD), iso(0, RD)], 'url(#floor)');
+  for (let k = 1; k < RW; k++) s += `<line x1="${iso(k, 0)[0]}" y1="${iso(k, 0)[1]}" x2="${iso(k, RD)[0]}" y2="${iso(k, RD)[1]}" stroke="#000" stroke-opacity=".07"/>`;
+  for (let k = 1; k < RD; k++) s += `<line x1="${iso(0, k)[0]}" y1="${iso(0, k)[1]}" x2="${iso(RW, k)[0]}" y2="${iso(RW, k)[1]}" stroke="#000" stroke-opacity=".07"/>`;
+  s += poly([iso(0, 0), iso(0, RD), iso(0, RD, WH), iso(0, 0, WH)], wallL);
+  s += poly([iso(0, 0), iso(RW, 0), iso(RW, 0, WH), iso(0, 0, WH)], wallR);
+  s += poly([iso(0, 0, WH), iso(RW, 0, WH), iso(RW, 0, WH + 8), iso(0, 0, WH + 8)], night ? '#4a4566' : '#f7efe3');
+  s += poly([iso(0, 0, WH), iso(0, RD, WH), iso(0, RD, WH + 8), iso(0, 0, WH + 8)], night ? '#544e72' : '#fbf5ec');
+  // window on right wall
+  s += poly([iso(2, 0, 50), iso(5.5, 0, 50), iso(5.5, 0, 128), iso(2, 0, 128)], 'url(#sky)', 'stroke="#fff" stroke-width="4"');
+  s += `<line x1="${iso(3.75, 0, 50)[0]}" y1="${iso(3.75, 0, 50)[1]}" x2="${iso(3.75, 0, 128)[0]}" y2="${iso(3.75, 0, 128)[1]}" stroke="#fff" stroke-width="3"/>`;
+  if (night) { const m = iso(4.6, 0, 108); s += `<circle cx="${m[0]}" cy="${m[1]}" r="8" fill="#fdf3c4"/>` + [[2.6, 112], [3.2, 96], [5, 80], [2.4, 80]].map(([x, z]) => { const p = iso(x, 0, z); return `<circle cx="${p[0]}" cy="${p[1]}" r="1.4" fill="#fff"/>`; }).join(''); }
+  else { const c1 = iso(2.8, 0, 104); s += `<ellipse cx="${c1[0]}" cy="${c1[1]}" rx="16" ry="6" fill="#fff" opacity=".9"/>`; }
+  // picture + shelf on left wall
+  s += poly([iso(0, 1.4, 70), iso(0, 3.2, 70), iso(0, 3.2, 120), iso(0, 1.4, 120)], night ? '#7a6a9a' : '#8bb6d9', 'stroke="#5a3d2b" stroke-width="4"');
+  s += poly([iso(0, 4.2, 80), iso(0, 6.2, 80), iso(0.35, 6.2, 80), iso(0.35, 4.2, 80)], '#8a5d3b');
+  // sunlight patch
+  s += poly([iso(1.2, 0.2), iso(5.5, 0.2), iso(6.6, 3.8), iso(2.3, 3.8)], 'url(#sun)');
+  // rug
+  s += poly([iso(2.2, 3.4), iso(6.2, 3.4), iso(6.2, 6.4), iso(2.2, 6.4)], night ? '#5d4a7a' : '#a98fd0', 'opacity=".55"');
+  const agents = AGENTS.filter((a) => a.room === roomIdx);
+  const items = [];
+  const stations = [[1, 1.2], [4.4, 1.2]];
+  stations.forEach(([x, y], seat) => {
+    const ag = agents.find((a) => a.seat === seat);
+    items.push({ k: x + y + 1, svg: () => {
+      let g = box(x, y, 2.2, 0.9, 30, 0, '#c99a6b', '#9c6f45', '#b3825a');
+      g += box(x + 0.8, y + 0.15, 0.7, 0.12, 26, 30, '#2a2a36', '#1c1c28', '#24242f');
+      const scr = !ag || ag.st === 'idle' ? '#30304a' : ag.st === 'wait' ? '#ffd27a' : '#6cc0ff';
+      g += poly([iso(0.86 + x, y + 0.27, 33), iso(x + 1.44, y + 0.27, 33), iso(x + 1.44, y + 0.27, 53), iso(x + 0.86, y + 0.27, 53)], scr);
+      if (ag && ag.st !== 'idle') { const c = iso(x + 1.15, y + 0.6, 30); g += `<ellipse cx="${c[0]}" cy="${c[1]}" rx="70" ry="40" fill="url(#${ag.st === 'wait' ? 'warm' : 'blue'})"/>`; }
+      return g;
+    } });
+    if (ag) items.push({ k: x + y + 2.4, svg: () => isoFigure(iso(x + 1.15, y + 1.55, 0), ag, 'back') + box(x + 0.85, y + 1.75, 0.6, 0.35, 20, 0, '#4a4a66', '#3a3a52', '#42425c') });
+  });
+  agents.filter((a) => a.seat < 0).forEach((a, k) => items.push({ k: 9 + k, svg: () => isoFigure(iso(5.6 - k * 1.6, 5.2, 0), a, 'front') }));
+  items.push({ k: 7.8, svg: () => box(7, 0.4, 0.6, 0.6, 22, 0, '#c8744a', '#a05a36', '#b5653d') + isoBush(iso(7.3, 0.7, 40)) });
+  items.push({ k: 7.5, svg: () => box(0.2, 6, 0.6, 0.6, 18, 0, '#c8744a', '#a05a36', '#b5653d') + isoBush(iso(0.5, 6.3, 34), 0.8) });
+  if (night) items.push({ k: 7.2, svg: () => { const b = iso(6.9, 3.2, 0), t = iso(6.9, 3.2, 96); return `<line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#333" stroke-width="3"/><ellipse cx="${t[0]}" cy="${t[1] + 4}" rx="12" ry="7" fill="#ffe2a8"/><ellipse cx="${b[0]}" cy="${b[1]}" rx="120" ry="60" fill="url(#warm)"/>`; } });
+  items.sort((a, b) => a.k - b.k).forEach((it) => { s += it.svg(); });
+  if (night) s += `<rect x="0" y="-100" width="1000" height="800" fill="#0b1030" opacity=".28" style="mix-blend-mode:multiply"/>`;
+  return s + '</svg>';
+}
+function isoBush([x, y], s = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="-9" cy="-4" r="12" fill="#3f8f55"/><circle cx="9" cy="-6" r="12" fill="#4ea866"/><circle cx="0" cy="-16" r="12" fill="#5bbd73"/></g>`;
+}
+function isoFigure([x, y], a, view) {
+  const sh = SHIRT[a.pal], hair = HAIR[a.pal], skin = SKIN[a.pal];
+  let g = `<ellipse cx="${x}" cy="${y}" rx="16" ry="7" fill="#000" opacity=".22"/>`;
+  g += `<rect x="${x - 13}" y="${y - 38}" width="26" height="32" rx="11" fill="${sh}"/>`;
+  if (view === 'back') g += `<circle cx="${x}" cy="${y - 50}" r="14" fill="${hair}"/>`;
+  else g += `<circle cx="${x}" cy="${y - 50}" r="14" fill="${skin}"/><path d="M${x - 14} ${y - 51} a14 14 0 0 1 28 0 q-14 -7 -28 0z" fill="${hair}"/><circle cx="${x - 5}" cy="${y - 48}" r="1.8" fill="#2a1d14"/><circle cx="${x + 5}" cy="${y - 48}" r="1.8" fill="#2a1d14"/>`;
+  const label = a.name, w = label.length * 7.4 + 34;
+  g += `<rect x="${x - w / 2}" y="${y - 96}" width="${w}" height="26" rx="13" fill="rgba(18,18,30,.9)" stroke="rgba(255,255,255,.14)"/>`;
+  g += `<circle cx="${x - w / 2 + 14}" cy="${y - 83}" r="4.5" fill="${ST_COLOR[a.st]}" ${a.st === 'run' ? 'class="pulse"' : ''}/>`;
+  g += `<text x="${x - w / 2 + 24}" y="${y - 82.5}" dominant-baseline="middle" fill="#fff" font-size="13" font-weight="650" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">${esc(label)}</text>`;
+  return g;
+}
+
+/* ---------- Shared UI pieces ---------- */
+function mugStyle(a, look) {
+  if (look === 'current' || look === 'A') {
+    const im = ASSETS['char' + (a.pal % 6)];
+    return `style="background-image:url(${im});background-size:${112 * 3}px ${96 * 3}px;background-position:${look === 'A' ? '-2px -4px' : '-2px 0px'}"`;
+  }
+  return '';
+}
+function mugInner(a, look) {
+  if (look === 'current' || look === 'A') return '';
+  return `<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#2a2a40"/><rect x="9" y="27" width="26" height="22" rx="10" fill="${SHIRT[a.pal]}"/><circle cx="22" cy="19" r="10" fill="${SKIN[a.pal]}"/><path d="M12 18 a10 10 0 0 1 20 0 q-10 -5 -20 0z" fill="${HAIR[a.pal]}"/><circle cx="36" cy="36" r="6" fill="${ST_COLOR[a.st]}" stroke="#1e1e2e" stroke-width="2.5"/></svg>`;
+}
+function cardHtml(a, look, sel) {
+  return `<div class="card${sel ? ' sel' : ''}"><div class="mug" ${mugStyle(a, look)}>${mugInner(a, look)}</div><div class="txt"><span class="n">${esc(a.name)}</span><span class="m muted ${statusClass(a)}">${a.tool} · ${esc(a.st === 'run' ? 'Đang chạy' : a.text)}</span></div></div>`;
+}
+function ramPanel() {
+  return `<div class="ram panel ui" role="dialog" aria-label="RAM của phiên">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div style="min-width:0"><div class="t-title">RAM của phiên</div><div class="t-xs muted">pixel-agents · Claude</div></div>
+      <div style="display:flex;gap:6px"><span class="btn" role="button" aria-label="Đo lại ngay">Làm mới</span><span class="btn" role="button" aria-label="Đóng khung RAM">×</span></div>
+    </div>
+    <div class="t-sm">Tổng 1,9 GB · 7 tiến trình con <span class="c-old">· 1 chạy lâu bất thường</span></div>
+    <div style="display:flex;flex-direction:column;gap:8px">${RAM_KINDS.map(([k, n, ram, pct]) => `
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div class="t-xs" style="display:flex;justify-content:space-between;gap:12px"><span>${k}<span class="muted"> · ${n} tiến trình</span></span><span style="white-space:nowrap">${ram} <span class="muted">(${pct}%)</span></span></div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+      </div>`).join('')}</div>
+    <table class="t-xs"><tr class="muted"><th>Loại</th><th>pid</th><th style="text-align:right">RAM</th><th>Đã chạy</th><th></th></tr>
+      ${RAM_ROWS.map(([k, pid, ram, age, long]) => `<tr><td>${k}</td><td class="muted">${pid}</td><td style="text-align:right;white-space:nowrap">${ram}</td><td class="${long ? 'c-old' : ''}" style="white-space:nowrap">${age}</td><td><span class="btn" role="button" aria-label="Dừng tiến trình ${pid}">Dừng</span></td></tr>`).join('')}
+    </table>
+  </div>`;
+}
+function labelHtml(a, x, y, look) {
+  if (look === 'current') return `<div class="lbl ui" style="left:${x}px;top:${y}px"><div class="n">${esc(a.tool)} · ${esc(a.text)}</div></div>`;
+  return `<div class="lbl ui" style="left:${x}px;top:${y}px"><span class="dot s-${a.st} ${a.st === 'run' ? 'pulse' : ''}"></span><span class="n">${esc(a.name)}</span><span class="m ${statusClass(a)}">${esc(a.text)}</span></div>`;
+}
+
+/* ---------- Frame ---------- */
+let anim = null;
+function render() {
+  const { look, width } = state;
+  const W = width, H = width === 1440 ? 860 : 1000, mobile = width <= 768;
+  const pixelUi = look === 'current';
+  const frame = document.getElementById('frame');
+  frame.style.width = W + 'px'; frame.style.height = H + 'px';
+  frame.className = 'frame ' + (pixelUi ? 'look-pixel' : 'look-clear');
+  document.getElementById('ruler').textContent = `${W} × ${H} px · ${mobile ? 'giao diện điện thoại/máy tính bảng của app (thanh thẻ ở dưới, không có thanh công cụ)' : 'giao diện máy tính'}`;
+  document.getElementById('grp-night').hidden = look !== 'C';
+  if (anim) { clearInterval(anim); anim = null; }
+
+  let html = '';
+  const barW = mobile ? 0 : 250;
+  let ox = 0, oy = 0;
+  if (look === 'C') {
+    const sceneLeft = mobile ? 0 : 230, sceneTop = mobile ? 56 : 0, sceneW = W - barW - sceneLeft, sceneH = H - sceneTop - (mobile ? 108 : 0);
+    html += `<div class="office" style="left:${sceneLeft}px;top:${sceneTop}px;width:${sceneW}px;height:${sceneH}px">${drawIsoScene(0, state.night)}</div>`;
+    const counts = ROOMS.map((_, i) => AGENTS.filter((a) => a.room === i));
+    html += `<div class="roomlist ${mobile ? 'top' : 'side'} panel ui">${mobile ? '' : '<div class="t-xs muted" style="padding:4px 10px 6px">Phòng</div>'}${ROOMS.map((r, i) => `<div class="room${i === 0 ? ' on' : ''}"><span>${r}</span><span class="muted t-xs" style="display:flex;gap:6px;align-items:center">${counts[i].some((a) => a.st === 'wait') ? '<span class="dot s-wait"></span>' : ''}${counts[i].length}</span></div>`).join('')}</div>`;
+    html += `<div class="daynight ui" style="${mobile ? 'right:12px;top:68px' : `right:${barW + 14}px;top:12px`}"><span class="${state.night ? '' : 'on'}">Ngày</span><span class="${state.night ? 'on' : ''}">Đêm</span></div>`;
+  } else {
+    ox = mobile ? -40 : Math.max(8, Math.round((W - barW - OFFICE_W) / 2));
+    oy = mobile ? 20 : Math.max(8, Math.round((H - OFFICE_H) / 2) - 16);
+    if (look === 'B') html += `<div class="office" style="left:${ox}px;top:${oy}px">${drawFlatOffice()}</div>`;
+    else html += `<div class="office" style="left:${ox}px;top:${oy}px"><canvas id="pix" width="${OFFICE_W * devicePixelRatio}" height="${OFFICE_H * devicePixelRatio}" style="width:${OFFICE_W}px;height:${OFFICE_H}px"></canvas></div>`;
+    html += `<div class="labels">${AGENTS.map((a) => { const sp = agentSpot(a); return labelHtml(a, ox + sp.x, oy + sp.headY - (look === 'B' ? (sp.seated ? -14 : 4) : 4), look); }).join('')}</div>`;
+  }
+  if (mobile) {
+    html += `<div class="cardbar bottom ui">${SORTED.map((a, k) => cardHtml(a, look, k === 1)).join('')}</div>`;
+  } else {
+    html += `<div class="cardbar side panel ui" style="border-radius:0;border-top:none;border-right:none;border-bottom:none"><div class="filters"><span class="btn">Công cụ ▾</span><span class="btn">Trạng thái ▾</span></div>${SORTED.map((a) => cardHtml(a, look, a.name === 'pixel-agents')).join('')}</div>`;
+    html += `<div class="toolbar panel ui"><span class="btn">+ Agent</span><span class="btn">Layout</span><span class="btn">Phiên</span><span class="btn">Settings</span><span class="ver t-2xs muted">v1.5.0 · 6f7c6c5</span></div>`;
+  }
+  if (state.ram) html += ramPanel();
+  frame.innerHTML = html;
+
+  const cv = document.getElementById('pix');
+  if (cv) {
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    let tick = 0;
+    const lookKey = pixelUi ? 'pixel' : 'clear';
+    const draw = () => drawPixelOffice(ctx, lookKey, tick++);
+    draw();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) anim = setInterval(draw, 350);
+  }
+  renderNotes();
+  document.querySelectorAll('.seg button').forEach((b) => {
+    const seg = b.parentElement.id;
+    const v = seg === 'seg-look' ? state.look : seg === 'seg-width' ? String(state.width) : state.night ? 'night' : 'day';
+    b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  });
+}
+
+/* ---------- Explanations under the frame ---------- */
+const NOTES = {
+  current: `<h2>Hiện tại</h2>
+    <p>Mọi chữ trên trang đang dùng phông pixel FS Pixel Sans. Trên trang đang chạy ở máy anh, em đếm được 182 dòng chữ: 40 dòng cỡ 16 px, 88 dòng cỡ 18 px, 27 dòng cỡ 20 px và 25 dòng cỡ 22 px. Phông pixel ở các cỡ này có nét răng cưa và chữ có dấu tiếng Việt bị dính, nên các bảng nhiều số như khung RAM hay bảng Phiên khó đọc.</p>
+    <p>Văn phòng được vẽ bằng ô 16 px phóng to theo số nguyên, mặc định mỗi điểm ảnh của hình thành 2 px trên màn hình. Nhãn trên đầu nhân vật chỉ ghi công cụ và trạng thái, còn tên phiên nằm ở thanh thẻ bên phải.</p>`,
+  A: `<h2><span class="star">⭐</span> A · Chữ rõ, văn phòng giữ pixel</h2>
+    <p>Mọi chữ trong các bảng (khung RAM, bảng Phiên, Quota, thẻ agent, thanh công cụ, nhãn trên đầu nhân vật, biển tên phòng) đổi sang phông chữ của máy, trên Mac là SF Pro, cỡ 13–16 px (chữ nhỏ nhất 13 px), số thẳng cột. Con số px nhỏ hơn nhưng chữ thật ra to hơn: em đo chữ "x" của phông pixel ở cỡ 18 px cao 5,6 px, còn chữ "x" của SF Pro ở cỡ 14 px cao 7,4 px. Viền bảng mảnh hơn và bo góc nhẹ, màu chữ phụ sáng hơn để dễ đọc trên nền tối. Nhãn trên đầu nhân vật có thêm tên phiên và chấm màu trạng thái.</p>
+    <p>Văn phòng, nhân vật và đồ đạc vẫn là pixel như cũ. Trong Settings có công tắc "Kiểu chữ: Pixel / Dễ đọc", nên anh quay lại kiểu cũ bằng một cú bấm. Phông của máy không cần thêm file nào vào repo, nên không vướng bản quyền.</p>
+    <p>Khối lượng khoảng 1 ngày. Em chỉ sửa phần nhìn trong webview: biến phông trong index.css, ba cỡ chữ viết cứng trong nhãn nhân vật, và phông của biển tên phòng trong renderer. Server, giao thức và cách khung RAM hoạt động giữ nguyên.</p>`,
+  B: `<h2>B · Văn phòng nét (vẽ phẳng), gồm cả A</h2>
+    <p>Ngoài phần chữ của A, văn phòng được vẽ lại bằng hình khối mịn ở đúng độ phân giải màn hình: sàn màu dịu, bàn bo góc có bóng, màn hình sáng xanh khi agent đang chạy và sáng vàng khi đang chờ anh. Nhân vật thành hình tròn có vòng màu trạng thái, nên nhìn từ xa vẫn biết ai đang chờ.</p>
+    <p>Bố cục 6 phòng, ghế ngồi, việc nhân vật đi lại và cách gán phòng theo thư mục giữ nguyên, vì kiểu này chỉ thay bước vẽ chứ không thay logic văn phòng. Hình được vẽ bằng code nên không cần ảnh mua hay ảnh CC0. Kiểu pixel vẫn là một lựa chọn trong Settings, và trình sửa Layout vẫn dùng kiểu pixel.</p>
+    <p>Khối lượng khoảng 1 tuần. Phần khó là 25 loại đồ đạc mỗi loại cần một hình vẽ phẳng riêng; đồ lạ nạp từ thư mục ngoài sẽ hiện bằng ảnh pixel của nó.</p>`,
+  C: `<h2>C · Cảnh isometric có ánh sáng, gồm cả A</h2>
+    <p>Đây là hướng giống ảnh "Agent Office" anh thích: mỗi phòng là một cảnh isometric có cửa sổ, ánh nắng ban ngày và đèn ban đêm, nhân vật là hình nhỏ ngồi đúng ghế, tên phiên nằm trong nhãn bo tròn. Bên trái là danh sách phòng; anh bấm tên phòng để chuyển cảnh, có nút Ngày/Đêm.</p>
+    <p>Cảnh trong demo này em vẽ tạm bằng hình khối để anh thấy bố cục. Bản thật cần ảnh nền vẽ đẹp cho từng phòng: 6 phòng nhân 2 chế độ là 12 ảnh, cộng khoảng 6 hình nhân vật. Ảnh đưa vào repo công khai phải tự vẽ hoặc CC0, nên nguồn ảnh là phần khó nhất và hiện chưa có. Nhân vật không đi lại giữa các bàn như kiểu pixel.</p>
+    <p>Khối lượng khoảng 2–3 tuần cho phần code, chưa tính thời gian làm ảnh. Code là một màn hình cảnh mới đọc cùng danh sách agent và cách gán phòng; ảnh nạp thẳng từ thư mục assets mà server đã phục vụ sẵn, nên không phải sửa server.</p>`,
+};
+function renderNotes() {
+  const cmp = `<h2>So sánh nhanh</h2>
+  <table>
+   <tr><th>Phương án</th><th>Anh thấy gì khác</th><th>Khối lượng</th><th>Mở rộng code nào</th><th>Rủi ro</th></tr>
+   <tr><td><span class="star">⭐</span> A · Chữ rõ</td><td>Chữ mọi bảng dễ đọc, nhãn có tên phiên; văn phòng giữ pixel</td><td>~1 ngày</td><td>index.css, nhãn nhân vật, biển tên phòng, thêm công tắc trong Settings</td><td>Thấp; quay lại kiểu cũ bằng công tắc</td></tr>
+   <tr><td>B · Văn phòng nét</td><td>A + văn phòng vẽ mịn, màn hình sáng theo trạng thái</td><td>~1 tuần</td><td>Thêm một kiểu vẽ trong renderer, dùng chung dữ liệu văn phòng</td><td>Vừa; mỗi loại đồ đạc cần hình vẽ riêng</td></tr>
+   <tr><td>C · Cảnh isometric</td><td>A + mỗi phòng một cảnh có ánh sáng, Ngày/Đêm</td><td>2–3 tuần + ảnh</td><td>Màn hình cảnh mới, dùng chung danh sách agent và cách gán phòng</td><td>Cao; chưa có nguồn ảnh tự vẽ hoặc CC0</td></tr>
+  </table>
+  <div class="ev"><b>Đã kiểm hôm nay:</b> trang đang chạy trên máy anh dùng phông pixel cho mọi chữ (182 dòng, cỡ 16–26 px); văn phòng vẽ từng điểm ảnh phóng to theo số nguyên, mặc định 2 px mỗi điểm; luật lint của repo chỉ bắt phông viết thẳng trong code TypeScript, nên đổi phông qua CSS không phải tắt luật nào; server đã phục vụ sẵn ảnh trong thư mục assets.<br>
+  <b>Chưa kiểm:</b> màn hình anh có độ nét gấp đôi (Retina) hay không, vì em đo trong khung trình duyệt của em; nguồn ảnh isometric tự vẽ hoặc CC0 cho phương án C.<br>
+  <b>Tái dùng:</b> A thêm một biến phông vào index.css thay vì sửa từng bảng; B và C đọc cùng dữ liệu văn phòng (vị trí, ghế, phòng theo thư mục) mà kiểu pixel đang dùng, không làm bản sao.</div>`;
+  document.getElementById('notes').innerHTML = NOTES[state.look] + cmp;
+}
+
+document.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (seg.id === 'seg-look') state.look = b.dataset.v;
+  if (seg.id === 'seg-width') state.width = Number(b.dataset.v);
+  if (seg.id === 'seg-night') state.night = b.dataset.v === 'night';
+  render();
+}));
+document.getElementById('chk-ram').addEventListener('change', (e) => { state.ram = e.target.checked; render(); });
+const startLook = new URLSearchParams(location.search).get('look');
+if (startLook && NOTES[startLook]) state.look = startLook;
+const startW = new URLSearchParams(location.search).get('w');
+if (startW === '768') state.width = 768;
+if (new URLSearchParams(location.search).get('night') === '1') state.night = true;
+if (new URLSearchParams(location.search).get('ram') === '0') { state.ram = false; document.getElementById('chk-ram').checked = false; }
+(document.fonts ? document.fonts.load("16px 'FS Pixel Sans'").catch(() => {}) : Promise.resolve()).then(loadAll).then(render);
+</script>
+</body>
+</html>
