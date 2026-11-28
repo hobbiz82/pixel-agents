@@ -38,6 +38,7 @@ import {
   MAX_STOP,
   restoreSession,
 } from './sessionArchive.js';
+import { footprintReply, revealReply } from './sessionFootprint.js';
 import {
   defaultInspectIO,
   defaultStopIO,
@@ -232,6 +233,27 @@ export function handleClientMessage(
     case 'stopSessionProcess':
       handleStopSessionProcess(msg, send, ctx);
       break;
+
+    case 'inspectFootprint': {
+      // mptl fork: what the session made (sessionFootprint.ts), read on demand.
+      const a = ctx.store.get(msg.id as number);
+      void footprintReply(msg.id as number, {
+        provider: a?.sessionMeta?.provider,
+        file: a?.jsonlFile,
+      }).then(send);
+      break;
+    }
+
+    case 'revealFootprintPath': {
+      // mptl fork: select a footprint path in Finder — only one the footprint listed.
+      const a = ctx.store.get(msg.id as number);
+      void revealReply(
+        msg.id as number,
+        { provider: a?.sessionMeta?.provider, file: a?.jsonlFile },
+        msg.path,
+      ).then(send);
+      break;
+    }
 
     case 'deleteArchived':
       handleDeleteArchived(msg, send, ctx);

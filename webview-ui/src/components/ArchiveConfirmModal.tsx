@@ -6,12 +6,14 @@ import {
   BULK_MAX,
   type BulkPlan,
 } from '../office/sessionArchive.js';
+import type { Footprint } from '../office/sessionFootprint.js';
 import {
   defaultStops,
   gitLine,
   type Inspection,
   processLabel,
 } from '../office/sessionInspection.js';
+import { SessionFootprintSection } from './SessionFootprintSection.js';
 import { Button } from './ui/Button.js';
 import { Modal } from './ui/Modal.js';
 
@@ -29,6 +31,8 @@ interface ArchiveConfirmModalProps {
   plan: BulkPlan | null;
   /** What the server found for each target (arrives a moment after opening). */
   inspections: Record<number, Inspection>;
+  /** What each Claude target made during its life (what archiving leaves behind). */
+  footprints?: Record<number, Footprint>;
   onCancel: () => void;
   onConfirm: (targets: ArchiveTarget[]) => void;
 }
@@ -40,10 +44,13 @@ const WARN = { color: 'var(--color-status-error)' };
  * work (red), the last prompt and reply, and the processes it started with a
  * tick to stop them too (ticked by default unless someone is connected or it
  * may belong to another session). Lists the picked sessions it skips, and why.
+ * For a Claude session also what it made and what of that is still on the
+ * machine (SessionFootprintSection), so anh sees what archiving leaves behind.
  */
 export function ArchiveConfirmModal({
   plan,
   inspections,
+  footprints = {},
   onCancel,
   onConfirm,
 }: ArchiveConfirmModalProps) {
@@ -168,6 +175,9 @@ export function ArchiveConfirmModal({
                         </span>
                       )}
                     </div>
+                  )}
+                  {t.provider === 'claude' && (
+                    <SessionFootprintSection footprint={footprints[t.id]} />
                   )}
                 </li>
               );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { Footprint } from '../office/sessionFootprint.js';
 import type { Inspection } from '../office/sessionInspection.js';
 import { formatRam } from '../office/sessionMetaLabels.js';
 import {
@@ -8,6 +9,7 @@ import {
   processLines,
   stopConfirmText,
 } from '../office/sessionResources.js';
+import { SessionFootprintSection } from './SessionFootprintSection.js';
 import { Button } from './ui/Button.js';
 
 interface SessionResourcesPanelProps {
@@ -16,6 +18,8 @@ interface SessionResourcesPanelProps {
   status?: string;
   /** Latest inspection of this agent; undefined while it is on its way. */
   inspection: Inspection | undefined;
+  /** What the session made; undefined while it is read. */
+  footprint: Footprint | undefined;
   /** Last Dừng outcome for this agent, as one sentence. */
   notice: { ok: boolean; text: string } | null;
   /** pids a Dừng was sent for and that are still listed. */
@@ -31,11 +35,13 @@ interface SessionResourcesPanelProps {
  * RAM and run time (too-long runs marked), and Dừng for one child after a
  * confirm. Nothing is stopped without anh's click; the server re-checks each
  * stop (MCP servers and the engine are refused: archive the session instead).
+ * Below: what the session made during its life (SessionFootprintSection).
  */
 export function SessionResourcesPanel({
   name,
   status,
   inspection,
+  footprint,
   notice,
   stopping,
   onRefresh,
@@ -212,6 +218,10 @@ export function SessionResourcesPanel({
           </div>
         </>
       )}
+
+      <div className="border-t-2 border-border pt-4">
+        <SessionFootprintSection footprint={footprint} inspection={inspection} />
+      </div>
     </div>
   );
 }

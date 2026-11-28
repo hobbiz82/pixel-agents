@@ -31,6 +31,8 @@ export type ServerMessage =
   | SessionRestoreResult
   | SessionInspection
   | SessionProcessStopped
+  | SessionFootprint
+  | FootprintPathRevealed
   | ArchivedDeleteResult
   | QuotaStatus
   | PermissionRequests
@@ -93,6 +95,8 @@ export type ClientMessage =
   | RestoreSession
   | InspectSession
   | StopSessionProcess
+  | InspectFootprint
+  | RevealFootprintPath
   | DeleteArchived
   | SetClaudeQuotaReader
   | DecidePermission
@@ -340,6 +344,57 @@ export interface SessionProcessStopped {
 }
 
 export type StopResult = 'stopped' | 'gone' | 'refused' | 'failed';
+
+export interface SessionFootprint {
+  type: 'sessionFootprint';
+  id: number;
+  ok: boolean;
+  reason?: string;
+  transcript?: string;
+  firstAt?: string;
+  lastAt?: string;
+  folders?: FootprintPlace[];
+  worktrees?: FootprintPlace[];
+  branches?: FootprintBranch[];
+  commits?: FootprintTally;
+  pushes?: FootprintTally;
+  prs?: FootprintPr[];
+  written?: FootprintPlace[];
+  edits?: number;
+  editedFiles?: number;
+  subagentFiles?: number;
+  truncated?: boolean;
+  capped?: boolean;
+}
+
+export interface FootprintPlace {
+  path: string;
+  exists: boolean | null;
+}
+
+export interface FootprintBranch {
+  name: string;
+  made: boolean;
+  exists: boolean | null;
+}
+
+export interface FootprintTally {
+  ok: number;
+  failed: number;
+  unknown: number;
+}
+
+export interface FootprintPr {
+  url: string | null;
+}
+
+export interface FootprintPathRevealed {
+  type: 'footprintPathRevealed';
+  id: number;
+  path: string;
+  ok: boolean;
+  reason?: string;
+}
 
 export interface ArchivedDeleteResult {
   type: 'archivedDeleteResult';
@@ -790,10 +845,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_391[];
+  stop?: AnonymousSchema_422[];
 }
 
-export interface AnonymousSchema_391 {
+export interface AnonymousSchema_422 {
   pid: number;
   start: string;
 }
@@ -813,6 +868,17 @@ export interface StopSessionProcess {
   id: number;
   pid: number;
   start: string;
+}
+
+export interface InspectFootprint {
+  type: 'inspectFootprint';
+  id: number;
+}
+
+export interface RevealFootprintPath {
+  type: 'revealFootprintPath';
+  id: number;
+  path: string;
 }
 
 export interface DeleteArchived {
