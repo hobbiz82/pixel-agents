@@ -2,10 +2,13 @@ import { useEffect, useRef } from 'react';
 
 import { characterMenuActions } from '../office/cardBarQuery.js';
 import type { SessionRow } from '../office/sessionRows.js';
+import type { FigureLine } from '../office/usageFigures.js';
 import { Button } from './ui/Button.js';
 
 const MENU_WIDTH_PX = 280;
 const MENU_HEIGHT_PX = 260;
+/** The token block adds this much (mptl fork). */
+const TOKEN_BLOCK_HEIGHT_PX = 150;
 
 interface CharacterMenuProps {
   row: SessionRow;
@@ -13,6 +16,8 @@ interface CharacterMenuProps {
   x: number;
   y: number;
   readOnly: boolean;
+  /** Token use of the session (usageFigures.tokenLines); null = not shown (read-only office). */
+  tokens?: FigureLine[] | null;
   onArchive: (agentId: number) => void;
   onOpenSessions: () => void;
   onClose: () => void;
@@ -28,6 +33,7 @@ export function CharacterMenu({
   x,
   y,
   readOnly,
+  tokens,
   onArchive,
   onOpenSessions,
   onClose,
@@ -51,7 +57,8 @@ export function CharacterMenu({
   }, [onClose]);
 
   const left = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH_PX - 8));
-  const top = Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT_PX - 8));
+  const height = MENU_HEIGHT_PX + (tokens ? TOKEN_BLOCK_HEIGHT_PX : 0);
+  const top = Math.max(8, Math.min(y, window.innerHeight - height - 8));
 
   return (
     <div
@@ -80,6 +87,17 @@ export function CharacterMenu({
       {row.project && <div className="text-xs text-text-muted">Project: {row.project}</div>}
       {row.folder && row.folder !== row.project && (
         <div className="text-xs text-text-muted break-all">Thư mục: {row.folder}</div>
+      )}
+      {tokens && (
+        <div className="flex flex-col pt-2" data-testid="character-menu-tokens">
+          <div className="text-xs text-text">Token</div>
+          {tokens.map((l) => (
+            <div key={l.label} className="flex justify-between gap-4 text-xs" title={l.title}>
+              <span className="text-text-muted">{l.label}</span>
+              <span className="text-text text-right">{l.value}</span>
+            </div>
+          ))}
+        </div>
       )}
       <div className="flex flex-col gap-2 pt-2">
         <Button

@@ -36,6 +36,8 @@ export type ServerMessage =
   | PermissionRequests
   | PermissionDecisionResult
   | AssistSettings
+  | MachineRam
+  | AgentTokenUsage
   | LayoutLoaded
   | FurnitureAssetsLoaded
   | CharacterSpritesLoaded
@@ -95,7 +97,9 @@ export type ClientMessage =
   | SetClaudeQuotaReader
   | DecidePermission
   | SetAssistSettings
-  | PageVisibility;
+  | PageVisibility
+  | RequestMachineRam
+  | RequestTokenUsage;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -397,6 +401,73 @@ export interface AssistSettings {
   notifyMac: boolean;
   holdSeconds: number;
 }
+
+export interface MachineRam {
+  type: 'machineRam';
+  ok: boolean;
+  totalBytes?: number;
+  usedBytes?: number;
+  freeBytes?: number;
+  pressure?: MemoryPressure;
+  swapUsedBytes?: number;
+  sessionsBytes?: number;
+  sessionCount?: number;
+  codexBytes?: number;
+  codexProcessCount?: number;
+  breakdown?: MachineKindTotal[];
+  top?: MachineRamSession[];
+  measuredAt?: number;
+}
+
+export type MemoryPressure = 'normal' | 'warn' | 'critical';
+
+export interface MachineKindTotal {
+  kind: MachineKind;
+  bytes: number;
+  count: number;
+}
+
+export type MachineKind =
+  | 'engine'
+  | 'supabase'
+  | 'chromeDevtools'
+  | 'gitnexus'
+  | 'mcpOther'
+  | 'playwright'
+  | 'devServer'
+  | 'node'
+  | 'other'
+  | 'codexApp';
+
+export interface MachineRamSession {
+  name: string;
+  bytes: number;
+  agentId?: number;
+  provider?: SessionProvider;
+}
+
+export interface AgentTokenUsage {
+  type: 'agentTokenUsage';
+  id: number;
+  ok: boolean;
+  inputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  outputTokens?: number;
+  turns?: number;
+  compactions?: number;
+  cacheHitRate?: number;
+  tokensPerSecond?: number;
+  speedScope?: TokenSpeedScope;
+  format?: TokenFormat;
+  history?: TokenHistory;
+}
+
+export type TokenSpeedScope = 'message' | 'turn';
+
+export type TokenFormat = 'claude' | 'codex';
+
+export type TokenHistory = 'reading' | 'complete' | 'failed';
 
 export interface LayoutLoaded {
   type: 'layoutLoaded';
@@ -719,10 +790,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_362[];
+  stop?: AnonymousSchema_391[];
 }
 
-export interface AnonymousSchema_362 {
+export interface AnonymousSchema_391 {
   pid: number;
   start: string;
 }
@@ -771,4 +842,13 @@ export interface SetAssistSettings {
 export interface PageVisibility {
   type: 'pageVisibility';
   visible: boolean;
+}
+
+export interface RequestMachineRam {
+  type: 'requestMachineRam';
+}
+
+export interface RequestTokenUsage {
+  type: 'requestTokenUsage';
+  id: number;
 }

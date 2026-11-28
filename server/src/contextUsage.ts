@@ -7,6 +7,7 @@ import {
   CONTEXT_WINDOW_TIERS,
   DEFAULT_MAX_CONTEXT_TOKENS,
 } from './constants.js';
+import { foldTokenRecord, readTokenHistory, tokenTallyFor } from './tokenUsage.js';
 import type { AgentState } from './types.js';
 
 /**
@@ -108,6 +109,8 @@ export function updateContextUsage(
   record: unknown,
   provider?: HookProvider | null,
 ): void {
+  // mptl fork: the running totals read every record (a compaction has no usage).
+  foldTokenRecord(tokenTallyFor(agent), record, 'live');
   const tokens = extractContextTokens(record);
   if (tokens <= 0) return;
   const isSidechain = (record as TranscriptRecord | null)?.isSidechain === true;
@@ -127,8 +130,25 @@ function windowFor(record: unknown, provider?: HookProvider | null): number | un
  * end-of-file, so streaming alone leaves them gauge-less until their next
  * turn — an office full of idle agents would show nothing. Reading the last
  * chunk backwards finds the newest usage record without replaying history.
+ *
+ * mptl fork: the running token totals DO need the history, so the transcript
+ * before `fileOffset` is streamed into them in the background (tokenUsage.ts).
+ * The returned promise settles when that read is done; it never rejects.
  */
 export function seedContextUsage(
+  agentId: number,
+  agents: AgentStateStore,
+  provider?: HookProvider | null,
+): Promise<void> {
+  const agent = agents.get(agentId);
+  const history = agent?.jsonlFile
+    ? readTokenHistory(agent.jsonlFile, agent.fileOffset, tokenTallyFor(agent))
+    : Promise.resolve();
+  seedContextGauge(agentId, agents, provider);
+  return history;
+}
+
+function seedContextGauge(
   agentId: number,
   agents: AgentStateStore,
   provider?: HookProvider | null,
