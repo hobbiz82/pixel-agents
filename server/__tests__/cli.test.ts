@@ -274,6 +274,26 @@ describe('dist/cli.js entry-point guard', () => {
     });
   });
 
+  // mptl fork (Q5): the stamp is made by esbuild.js at build time, so only the
+  // real bundle can show it happened. The sha is checked by shape, not against
+  // the current HEAD: a bundle built one commit ago is stale, not wrong.
+  itBuilt('the bundled CLI is stamped with its version, commit and build time', async () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'pxl-cli-stamp-'));
+    const pkgVersion = (
+      JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8')) as {
+        version: string;
+      }
+    ).version;
+    await runCliServer(tmpHome, async ({ port }) => {
+      const res = await fetch(`http://127.0.0.1:${port.toString()}/api/health`);
+      const body = (await res.json()) as { version: string; sha: string; buildTime: string };
+
+      expect(body.version).toBe(pkgVersion);
+      expect(body.sha).toMatch(/^[0-9a-f]{7,40}(\+dirty)?$/);
+      expect(Number.isNaN(Date.parse(body.buildTime))).toBe(false);
+    });
+  });
+
   // `--host 0.0.0.0` is a BIND target, not an address to browse to: printing
   // `http://0.0.0.0:PORT` hands the operator a URL that is dead on Windows and
   // merely accidental elsewhere (macOS happens to route it to loopback, so

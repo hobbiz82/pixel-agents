@@ -1174,6 +1174,15 @@ components:
           type: string
         extensionVersion:
           type: string
+        buildSha:
+          type: string
+          description: >-
+            mptl fork. Short commit the running bundle was built from, with
+            `+dirty` when that checkout had uncommitted changes. Empty when the
+            build carries no stamp; absent from a host that does not send it.
+        buildTime:
+          type: string
+          description: mptl fork. ISO time the running bundle was built; empty when unstamped.
         watchAllSessions:
           type: boolean
         alwaysShowLabels:

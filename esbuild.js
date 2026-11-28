@@ -1,3 +1,4 @@
+const { execFileSync } = require('child_process');
 const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
@@ -9,8 +10,30 @@ const watch = process.argv.includes('--watch');
 const pkgVersion = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'package.json'), 'utf-8'),
 ).version;
+/**
+ * mptl fork: the commit this bundle is built from, `+dirty` when tracked files
+ * have uncommitted changes (the same mark the Mac mini installer records).
+ * Empty outside a git checkout: a build must not fail for lack of a stamp.
+ */
+function readGitSha() {
+  const git = (args) =>
+    execFileSync('git', args, {
+      cwd: __dirname,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  try {
+    const sha = git(['rev-parse', '--short', 'HEAD']).trim();
+    const dirty = git(['status', '--porcelain', '--untracked-files=no']).trim() !== '';
+    return dirty ? `${sha}+dirty` : sha;
+  } catch {
+    return '';
+  }
+}
 const versionDefine = {
   'process.env.PIXEL_AGENTS_VERSION': JSON.stringify(pkgVersion),
+  'process.env.PIXEL_AGENTS_SHA': JSON.stringify(readGitSha()),
+  'process.env.PIXEL_AGENTS_BUILD_TIME': JSON.stringify(new Date().toISOString()),
 };
 
 /**

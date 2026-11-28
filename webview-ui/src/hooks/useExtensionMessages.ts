@@ -146,6 +146,9 @@ interface ExtensionMessageState {
   externalAssetDirectories: string[];
   lastSeenVersion: string;
   extensionVersion: string;
+  /** mptl fork (Q5): commit + build time of the server's bundle ('' when unstamped). */
+  buildSha: string;
+  buildTime: string;
   watchAllSessions: boolean;
   setWatchAllSessions: (v: boolean) => void;
   alwaysShowLabels: boolean;
@@ -248,6 +251,8 @@ export function useExtensionMessages(
   const [externalAssetDirectories, setExternalAssetDirectories] = useState<string[]>([]);
   const [lastSeenVersion, setLastSeenVersion] = useState('');
   const [extensionVersion, setExtensionVersion] = useState('');
+  const [buildSha, setBuildSha] = useState('');
+  const [buildTime, setBuildTime] = useState('');
   const [watchAllSessions, setWatchAllSessions] = useState(false);
   const [alwaysShowLabels, setAlwaysShowLabels] = useState(false);
   const [ghostHeadlessAgents, setGhostHeadlessAgentsState] = useState(false);
@@ -933,6 +938,8 @@ export function useExtensionMessages(
         if (typeof msg.extensionVersion === 'string') {
           setExtensionVersion(msg.extensionVersion as string);
         }
+        if (typeof msg.buildSha === 'string') setBuildSha(msg.buildSha);
+        if (typeof msg.buildTime === 'string') setBuildTime(msg.buildTime);
       } else if (msg.type === 'bypassPermissionsUpdated') {
         // Another office (or this one) changed the host's posture: every launch
         // uses it, so the Settings toggle must show it.
@@ -1055,6 +1062,8 @@ export function useExtensionMessages(
     externalAssetDirectories,
     lastSeenVersion,
     extensionVersion,
+    buildSha,
+    buildTime,
     watchAllSessions,
     setWatchAllSessions,
     alwaysShowLabels,

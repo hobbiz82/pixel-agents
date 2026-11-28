@@ -22,6 +22,7 @@ import { TerminalDrawer } from './components/TerminalDrawer.js';
 import { Tooltip } from './components/Tooltip.js';
 import { Button } from './components/ui/Button.js';
 import { Modal } from './components/ui/Modal.js';
+import { VersionBadge } from './components/VersionBadge.js';
 import { VersionIndicator } from './components/VersionIndicator.js';
 import { ZoomControls } from './components/ZoomControls.js';
 import { OFFICE_CANVAS_TEST_ID } from './constants.js';
@@ -117,6 +118,8 @@ function App() {
     externalAssetDirectories,
     lastSeenVersion,
     extensionVersion,
+    buildSha,
+    buildTime,
     watchAllSessions,
     setWatchAllSessions,
     alwaysShowLabels,
@@ -830,13 +833,16 @@ function App() {
               }
             />
           }
+          versionSlot={
+            <VersionBadge version={extensionVersion} sha={buildSha} buildTime={buildTime} />
+          }
         />
       )}
 
       {/* mptl fork: the Phiên table only reads, so a view-only desktop office
           (no toolbar) still gets it at the toolbar's spot. */}
       {!isMobile && officeReadOnly && !isDebugMode && (
-        <div className="absolute left-10 bottom-10 z-20 pixel-panel p-4">
+        <div className="absolute left-10 bottom-10 z-20 flex items-center gap-4 pixel-panel p-4">
           <Button
             onClick={() => setIsSessionsOpen(true)}
             title="Danh sách phiên"
@@ -844,6 +850,7 @@ function App() {
           >
             Phiên
           </Button>
+          <VersionBadge version={extensionVersion} sha={buildSha} buildTime={buildTime} />
         </div>
       )}
 

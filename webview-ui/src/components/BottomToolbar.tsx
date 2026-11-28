@@ -26,6 +26,8 @@ interface BottomToolbarProps {
   onOpenSessions?: () => void;
   /** mptl fork (Đ3): the quota button + panel. */
   quotaSlot?: ReactNode;
+  /** mptl fork (Q5): the version + commit badge, after Settings. */
+  versionSlot?: ReactNode;
 }
 
 export function BottomToolbar({
@@ -41,6 +43,7 @@ export function BottomToolbar({
   terminalUnavailableReason,
   onOpenSessions,
   quotaSlot,
+  versionSlot,
 }: BottomToolbarProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const launchRef = useRef<HTMLDivElement>(null);
@@ -152,6 +155,7 @@ export function BottomToolbar({
       >
         Settings
       </Button>
+      {versionSlot}
     </div>
   );
 }

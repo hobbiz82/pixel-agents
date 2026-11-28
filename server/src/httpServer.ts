@@ -7,6 +7,7 @@ import Fastify from 'fastify';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type { AssistClient, AssistHub } from './assist.js';
+import { buildInfo } from './buildInfo.js';
 import type {
   AssetCache,
   ReloadAssetsSideEffect,
@@ -136,6 +137,7 @@ function registerHealthRoute(app: FastifyInstance): void {
     status: 'ok',
     uptime: Math.floor((Date.now() - startTime) / 1000),
     pid: process.pid,
+    ...buildInfo(),
   }));
 }
 

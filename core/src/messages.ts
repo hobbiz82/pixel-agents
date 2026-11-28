@@ -483,6 +483,8 @@ export interface SettingsLoaded {
   soundEnabled: boolean;
   lastSeenVersion: string;
   extensionVersion: string;
+  buildSha?: string;
+  buildTime?: string;
   watchAllSessions: boolean;
   alwaysShowLabels: boolean;
   ghostHeadlessAgents: boolean;
@@ -717,10 +719,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_360[];
+  stop?: AnonymousSchema_362[];
 }
 
-export interface AnonymousSchema_360 {
+export interface AnonymousSchema_362 {
   pid: number;
   start: string;
 }
