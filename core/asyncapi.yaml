@@ -108,6 +108,7 @@ components:
         - $ref: '#/components/schemas/SessionRestoreResult'
         - $ref: '#/components/schemas/SessionInspection'
         - $ref: '#/components/schemas/SessionProcessStopped'
+        - $ref: '#/components/schemas/SessionFootprint'
         - $ref: '#/components/schemas/ArchivedDeleteResult'
         # Quota · approvals · notifications (mptl fork, Đ3)
         - $ref: '#/components/schemas/QuotaStatus'
@@ -176,6 +177,7 @@ components:
         - $ref: '#/components/schemas/RestoreSession'
         - $ref: '#/components/schemas/InspectSession'
         - $ref: '#/components/schemas/StopSessionProcess'
+        - $ref: '#/components/schemas/InspectFootprint'
         - $ref: '#/components/schemas/DeleteArchived'
         - $ref: '#/components/schemas/SetClaudeQuotaReader'
         - $ref: '#/components/schemas/DecidePermission'
@@ -923,6 +925,128 @@ components:
       description: mptl fork. Outcome of stopSessionProcess.
       type: string
       enum: [stopped, gone, refused, failed]
+
+    SessionFootprint:
+      description: |
+        mptl fork. Reply to inspectFootprint, to the asking client only: what a
+        Claude session made during its life, read from its transcript and its
+        sub-agent transcripts (capped), with a LOCAL check of what still exists
+        (exists null = could not tell). Paths only, never a command line.
+        ok false with reason no_transcript when the transcript is not where the
+        session record says, failed on another error; no reason for a Codex
+        session (footprints are Claude only).
+      type: object
+      additionalProperties: false
+      required: [type, id, ok]
+      properties:
+        type:
+          const: sessionFootprint
+        id:
+          type: integer
+        ok:
+          type: boolean
+        reason:
+          type: string
+        transcript:
+          description: Transcript path.
+          type: string
+        firstAt:
+          description: Time of the first record (ISO).
+          type: string
+        lastAt:
+          description: Time of the last record (ISO).
+          type: string
+        folders:
+          description: Every distinct folder (cwd) the session worked in.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        worktrees:
+          description: Worktrees it added (git worktree add) or ran in (.claude/worktrees/<name>).
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintBranch'
+        commits:
+          $ref: '#/components/schemas/FootprintTally'
+        pushes:
+          $ref: '#/components/schemas/FootprintTally'
+        prs:
+          description: PRs it opened (gh pr create); url null when the result holds no link.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPr'
+        written:
+          description: Files written with the Write tool.
+          type: array
+          items:
+            $ref: '#/components/schemas/FootprintPlace'
+        edits:
+          description: Successful Edit / MultiEdit / NotebookEdit calls.
+          type: integer
+        editedFiles:
+          description: Distinct files those edits touched.
+          type: integer
+        subagentFiles:
+          description: Sub-agent transcripts read.
+          type: integer
+        truncated:
+          description: The read stopped at the byte cap; counts are a floor.
+          type: boolean
+        capped:
+          description: A list reached its length cap; there were more.
+          type: boolean
+
+    FootprintPlace:
+      description: mptl fork. A folder or file a session made or used, and whether it is still on disk.
+      type: object
+      additionalProperties: false
+      required: [path, exists]
+      properties:
+        path:
+          type: string
+        exists:
+          type: [boolean, 'null']
+
+    FootprintBranch:
+      description: mptl fork. A git branch a session worked on or made, and whether a local repo still has it.
+      type: object
+      additionalProperties: false
+      required: [name, made, exists]
+      properties:
+        name:
+          type: string
+        made:
+          description: Created by this session (switch -c, checkout -b, worktree add -b).
+          type: boolean
+        exists:
+          type: [boolean, 'null']
+
+    FootprintPr:
+      description: mptl fork. A PR a session opened; url null when its result holds no link.
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: [string, 'null']
+
+    FootprintTally:
+      description: mptl fork. Commands by outcome; a chained command counts as a whole.
+      type: object
+      additionalProperties: false
+      required: [ok, failed, unknown]
+      properties:
+        ok:
+          type: integer
+        failed:
+          type: integer
+        unknown:
+          description: No result was recorded (the session stopped mid-command).
+          type: integer
 
     ArchivedDeleteResult:
       description: |
@@ -1890,6 +2014,19 @@ components:
           type: integer
         start:
           type: string
+
+    InspectFootprint:
+      description: |
+        mptl fork. Ask what one Claude agent's session made during its life
+        (read-only, on demand: the panel or the Lưu trữ confirm opening).
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          const: inspectFootprint
+        id:
+          type: integer
 
     DeleteArchived:
       description: |

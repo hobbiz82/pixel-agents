@@ -31,6 +31,7 @@ export type ServerMessage =
   | SessionRestoreResult
   | SessionInspection
   | SessionProcessStopped
+  | SessionFootprint
   | ArchivedDeleteResult
   | QuotaStatus
   | PermissionRequests
@@ -91,6 +92,7 @@ export type ClientMessage =
   | RestoreSession
   | InspectSession
   | StopSessionProcess
+  | InspectFootprint
   | DeleteArchived
   | SetClaudeQuotaReader
   | DecidePermission
@@ -336,6 +338,49 @@ export interface SessionProcessStopped {
 }
 
 export type StopResult = 'stopped' | 'gone' | 'refused' | 'failed';
+
+export interface SessionFootprint {
+  type: 'sessionFootprint';
+  id: number;
+  ok: boolean;
+  reason?: string;
+  transcript?: string;
+  firstAt?: string;
+  lastAt?: string;
+  folders?: FootprintPlace[];
+  worktrees?: FootprintPlace[];
+  branches?: FootprintBranch[];
+  commits?: FootprintTally;
+  pushes?: FootprintTally;
+  prs?: FootprintPr[];
+  written?: FootprintPlace[];
+  edits?: number;
+  editedFiles?: number;
+  subagentFiles?: number;
+  truncated?: boolean;
+  capped?: boolean;
+}
+
+export interface FootprintPlace {
+  path: string;
+  exists: boolean | null;
+}
+
+export interface FootprintBranch {
+  name: string;
+  made: boolean;
+  exists: boolean | null;
+}
+
+export interface FootprintTally {
+  ok: number;
+  failed: number;
+  unknown: number;
+}
+
+export interface FootprintPr {
+  url: string | null;
+}
 
 export interface ArchivedDeleteResult {
   type: 'archivedDeleteResult';
@@ -719,10 +764,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_362[];
+  stop?: AnonymousSchema_388[];
 }
 
-export interface AnonymousSchema_362 {
+export interface AnonymousSchema_388 {
   pid: number;
   start: string;
 }
@@ -742,6 +787,11 @@ export interface StopSessionProcess {
   id: number;
   pid: number;
   start: string;
+}
+
+export interface InspectFootprint {
+  type: 'inspectFootprint';
+  id: number;
 }
 
 export interface DeleteArchived {

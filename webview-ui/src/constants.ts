@@ -574,3 +574,11 @@ export const VISUAL_VIEWPORT_FULL_EPSILON_PX = 1;
  *  (with an editable focused) = the software keyboard is up. Well above an
  *  address bar collapsing (~56 px), well below any on-screen keyboard. */
 export const KEYBOARD_MIN_HEIGHT_PX = 150;
+
+// ── Session footprint (mptl fork) ───────────────────────────
+/** Times in the footprint are shown in the business time zone. */
+export const FOOTPRINT_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+/** Items shown per footprint list before "… và N mục nữa". */
+export const FOOTPRINT_LIST_SHOWN = 30;
+/** Mirrors the server's FOOTPRINT_MAX_BYTES (in MiB), for the "read capped" note. */
+export const FOOTPRINT_MAX_MB = 256;

@@ -181,3 +181,20 @@ export const HUE_SHIFT_MAX_DEG = 360;
 export const LONG_RUNNING_MS = 2 * 3_600_000;
 /** A dev server is meant to stay up: marked only after a day. */
 export const LONG_RUNNING_DEV_SERVER_MS = 24 * 3_600_000;
+
+// ── Session footprint (mptl fork) ───────────────────────────
+/** Most transcript bytes one footprint reads (main + sub-agent files). The
+ *  largest transcript on the Mac mini measured 251 MB on 2026-11-28. */
+export const FOOTPRINT_MAX_BYTES = 256 * 1024 * 1024;
+/** Sub-agent transcripts read per session. */
+export const FOOTPRINT_MAX_SUBAGENT_FILES = 200;
+/** Folders, worktrees, branches and PRs listed per session. */
+export const FOOTPRINT_MAX_LIST = 100;
+/** Files written with the Write tool listed per session. */
+export const FOOTPRINT_MAX_WRITTEN = 300;
+/** Folders asked which repo they belong to, for the branch check. */
+export const FOOTPRINT_MAX_GIT_DIRS = 20;
+/** Footprints read at once (the Lưu trữ confirm asks for up to 20). */
+export const FOOTPRINT_CONCURRENCY = 2;
+/** End of the transcript read for the last time when the read was capped. */
+export const FOOTPRINT_TAIL_BYTES = 1024 * 1024;
