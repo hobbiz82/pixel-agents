@@ -4,7 +4,13 @@
  * spawn/despawn scale that replaces the matrix rain. No DOM, so the Node test
  * imports it directly.
  */
-import { CARTOON_SHIRT_COLORS, MATRIX_EFFECT_DURATION_SEC } from '../../constants.js';
+import {
+  CARTOON_HAIR_COLORS,
+  CARTOON_MUGSHOT_SIDE_PX,
+  CARTOON_MUGSHOT_TOP_PX,
+  CARTOON_SHIRT_COLORS,
+  MATRIX_EFFECT_DURATION_SEC,
+} from '../../constants.js';
 import type { CharacterState as CharacterStateVal, Direction as DirectionVal } from '../types.js';
 import { CharacterState, Direction } from '../types.js';
 
@@ -127,6 +133,42 @@ export function shirtColorFor(palette: number, hueShift: number): string {
   const n = CARTOON_SHIRT_COLORS.length;
   const base = CARTOON_SHIRT_COLORS[((Math.floor(palette) % n) + n) % n];
   return rotateHue(base, hueShift);
+}
+
+export function hairColorFor(palette: number): string {
+  const n = CARTOON_HAIR_COLORS.length;
+  return CARTOON_HAIR_COLORS[((Math.floor(palette) % n) + n) % n];
+}
+
+/** A chibi's colours. */
+export interface ChibiLook {
+  shirt: string;
+  hair: string;
+}
+
+/** The one palette + hueShift → colours rule, shared by the office character
+ *  and its card mug shot (Q12), so both always wear the same shirt and hair. */
+export function chibiLookFor(palette: number, hueShift: number): ChibiLook {
+  return { shirt: shirtColorFor(palette, hueShift), hair: hairColorFor(palette) };
+}
+
+// ── Card mug shot ───────────────────────────────────────────────
+
+/** The pose a card mug shot shows: standing, facing the viewer, still. */
+export const MUG_SHOT_POSE: CartoonPose = {
+  facing: 'front',
+  action: 'idle',
+  seated: false,
+  bob: 0,
+  step: 0,
+  arm: 0,
+};
+
+/** Where the chibi's feet go and how big it is drawn, for a square canvas of
+ *  `sidePx` device px holding the head-and-shoulders crop. */
+export function cartoonMugShotFrame(sidePx: number): { x: number; y: number; scale: number } {
+  const scale = sidePx / CARTOON_MUGSHOT_SIDE_PX;
+  return { x: sidePx / 2, y: CARTOON_MUGSHOT_TOP_PX * scale, scale };
 }
 
 // ── Spawn / despawn ─────────────────────────────────────────────
