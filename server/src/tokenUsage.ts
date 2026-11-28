@@ -15,6 +15,15 @@
  * The sidechain rule is contextUsage's: once a file has produced a main-chain
  * record, later sidechain records are a sub-agent's turns, not this session's.
  *
+ * Codex rollouts (measured 28/11 on 15 real rollouts, counts only) carry
+ * `event_msg` / `token_count` records whose `info.total_token_usage` is the
+ * thread's running total (in 970 of 970 rises the rise equals that request's
+ * own count), so the newest one IS the total. There `cached_input_tokens` is
+ * part of `input_tokens` (never larger). Compactions are `compacted` records.
+ * Codex records no per-reply time, but `task_complete` carries the turn's
+ * `duration_ms`: the speed is the turn's output over it, tools included
+ * (anh chose this, Q7; median 34 token/s), and is marked as a whole-turn figure.
+ *
  * Read-only. Tallies live in a WeakMap beside the agent, so AgentState is untouched.
  */
 import * as fs from 'node:fs';
@@ -34,6 +43,12 @@ interface Speed {
 
 interface SourceState {
   sawMainChain: boolean;
+  /** Codex: the running output total last seen, and where the open turn started. */
+  codexOutput: number | undefined;
+  turnStartOutput: number | undefined;
+  /** Codex: whether a turn completed here, and its average speed. */
+  turnDone: boolean;
+  turnSpeed: Speed | undefined;
   lastAskAt: number | undefined;
   /** The newest message seen by this source and its speed so far. */
   newestId: string | undefined;
@@ -41,7 +56,21 @@ interface SourceState {
   seen: Set<string>;
 }
 
+interface CodexTotal {
+  input: number;
+  cached: number;
+  write: number;
+  output: number;
+}
+
+export type TranscriptFormat = 'claude' | 'codex';
+
 export interface TokenTally {
+  /** Which transcript shape produced the figures; absent before any. */
+  format: TranscriptFormat | undefined;
+  /** Codex: the newest running total and who read it (the stream's is newer). */
+  codexTotal: CodexTotal | undefined;
+  codexTotalFrom: 'live' | 'history' | undefined;
   input: number;
   cacheRead: number;
   cacheWrite: number;
@@ -63,8 +92,11 @@ export interface TokenUsageSummary {
   compactions: number;
   /** Cache read over every prompt token, 0..1; absent before any prompt token. */
   cacheHitRate?: number;
-  /** Output tokens per second of the newest message; absent when the transcript does not say. */
+  /** Output tokens per second of the newest message (Claude) or whole turn (Codex);
+   *  absent when the transcript does not say. */
   tokensPerSecond?: number;
+  speedScope?: 'message' | 'turn';
+  format?: TranscriptFormat;
   /** Whether the transcript before watching began has been read: totals are whole only when complete. */
   history: TokenHistory;
 }
@@ -72,6 +104,10 @@ export interface TokenUsageSummary {
 function sourceState(): SourceState {
   return {
     sawMainChain: false,
+    codexOutput: undefined,
+    turnStartOutput: undefined,
+    turnDone: false,
+    turnSpeed: undefined,
     lastAskAt: undefined,
     newestId: undefined,
     newestSpeed: undefined,
@@ -81,6 +117,9 @@ function sourceState(): SourceState {
 
 export function newTokenTally(history: TokenHistory = 'reading'): TokenTally {
   return {
+    format: undefined,
+    codexTotal: undefined,
+    codexTotalFrom: undefined,
     input: 0,
     cacheRead: 0,
     cacheWrite: 0,
@@ -95,6 +134,18 @@ export function newTokenTally(history: TokenHistory = 'reading'): TokenTally {
 
 interface UsageRecord {
   type?: unknown;
+  payload?: {
+    type?: unknown;
+    duration_ms?: unknown;
+    info?: {
+      total_token_usage?: {
+        input_tokens?: unknown;
+        cached_input_tokens?: unknown;
+        cache_write_input_tokens?: unknown;
+        output_tokens?: unknown;
+      } | null;
+    } | null;
+  };
   subtype?: unknown;
   isSidechain?: unknown;
   timestamp?: unknown;
@@ -118,11 +169,61 @@ function remember(seen: Set<string>, id: string): void {
   if (seen.size > SEEN_IDS_MAX) seen.delete(seen.values().next().value as string);
 }
 
+/** A Codex rollout record; true when it was one (whether or not it counted). */
+function foldCodexRecord(
+  t: TokenTally,
+  r: UsageRecord,
+  own: SourceState,
+  source: 'live' | 'history',
+): boolean {
+  if (r.type === 'compacted') {
+    t.compactions++;
+    return true;
+  }
+  if (r.type !== 'event_msg') return false;
+  const kind = r.payload?.type;
+  if (kind === 'token_count') {
+    const u = r.payload?.info?.total_token_usage;
+    if (!u || typeof u !== 'object') return true;
+    const total: CodexTotal = {
+      input: count(u.input_tokens),
+      cached: count(u.cached_input_tokens),
+      write: count(u.cache_write_input_tokens),
+      output: count(u.output_tokens),
+    };
+    t.format = 'codex';
+    own.codexOutput = total.output;
+    if (source === 'live' || t.codexTotalFrom !== 'live') {
+      if (t.codexTotal?.output !== total.output || t.codexTotal.input !== total.input) t.turns++;
+      t.codexTotal = total;
+      t.codexTotalFrom = source;
+    }
+    return true;
+  }
+  if (kind === 'task_started') {
+    own.turnStartOutput = own.codexOutput ?? 0;
+    return true;
+  }
+  if (kind === 'task_complete') {
+    const ms = r.payload?.duration_ms;
+    const start = own.turnStartOutput;
+    own.turnStartOutput = undefined;
+    if (start === undefined || own.codexOutput === undefined) return true;
+    const output = own.codexOutput - start;
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0 || output <= 0) return true;
+    own.turnDone = true;
+    own.turnSpeed = { output, ms };
+    return true;
+  }
+  return false;
+}
+
 /** Fold one transcript record in. `history` = read by the back-scan, `live` = the stream. */
 export function foldTokenRecord(t: TokenTally, raw: unknown, source: 'live' | 'history'): void {
   if (!raw || typeof raw !== 'object') return;
   const r = raw as UsageRecord;
   const own = source === 'live' ? t.live : t.past;
+  if (foldCodexRecord(t, r, own, source)) return;
   const sidechain = r.isSidechain === true;
   if (sidechain && own.sawMainChain) return;
 
@@ -146,6 +247,7 @@ export function foldTokenRecord(t: TokenTally, raw: unknown, source: 'live' | 'h
   const output = count(u.output_tokens);
   if (input + read + write + output === 0) return; // synthetic: API error, interrupt
   if (!sidechain) own.sawMainChain = true;
+  t.format = 'claude';
 
   const other = source === 'live' ? t.past : t.live;
   if (!own.seen.has(id) && !other.seen.has(id)) {
@@ -167,6 +269,7 @@ export function foldTokenRecord(t: TokenTally, raw: unknown, source: 'live' | 'h
 }
 
 export function tokenUsageSummary(t: TokenTally): TokenUsageSummary {
+  if (t.format === 'codex') return codexSummary(t);
   const s: TokenUsageSummary = {
     inputTokens: t.input,
     cacheReadTokens: t.cacheRead,
@@ -181,6 +284,29 @@ export function tokenUsageSummary(t: TokenTally): TokenUsageSummary {
   // The stream's newest message is newer than anything behind it.
   const speed = t.live.newestId !== undefined ? t.live.newestSpeed : t.past.newestSpeed;
   if (speed) s.tokensPerSecond = speed.output / (speed.ms / 1000);
+  if (t.format) {
+    s.format = t.format;
+    s.speedScope = 'message';
+  }
+  return s;
+}
+
+function codexSummary(t: TokenTally): TokenUsageSummary {
+  const c = t.codexTotal ?? { input: 0, cached: 0, write: 0, output: 0 };
+  const s: TokenUsageSummary = {
+    inputTokens: Math.max(c.input - c.cached, 0),
+    cacheReadTokens: c.cached,
+    cacheWriteTokens: c.write,
+    outputTokens: c.output,
+    turns: t.turns,
+    compactions: t.compactions,
+    history: t.history,
+    format: 'codex',
+    speedScope: 'turn',
+  };
+  if (c.input > 0) s.cacheHitRate = Math.min(c.cached / c.input, 1);
+  const speed = t.live.turnDone ? t.live.turnSpeed : t.past.turnSpeed;
+  if (speed) s.tokensPerSecond = speed.output / (speed.ms / 1000);
   return s;
 }
 
@@ -189,7 +315,12 @@ function mayCount(line: string): boolean {
   return (
     line.includes('"type":"assistant"') ||
     line.includes('"type":"user"') ||
-    line.includes('compact_boundary')
+    line.includes('compact_boundary') ||
+    // Codex rollouts
+    line.includes('"token_count"') ||
+    line.includes('"task_started"') ||
+    line.includes('"task_complete"') ||
+    line.includes('"type":"compacted"')
   );
 }
 
@@ -233,15 +364,17 @@ export function tokenTallyFor(agent: AgentState): TokenTally {
 }
 
 /**
- * The `agentTokenUsage` reply for one agent. Only Claude transcripts record
- * usage this way; anything else is "not known" (ok: false), never zeros.
+ * The `agentTokenUsage` reply for one agent. A Claude session's zeros are true
+ * (no turn yet); any other session is answered only once its transcript showed
+ * a shape we read (Codex token_count), else "not known" (ok: false), never zeros.
  */
 export function tokenUsageReply(
   id: number,
   agent: AgentState | undefined,
 ): Record<string, unknown> {
-  if (!agent || (agent.providerId ?? 'claude') !== 'claude') {
-    return { type: 'agentTokenUsage', id, ok: false };
-  }
-  return { type: 'agentTokenUsage', id, ok: true, ...tokenUsageSummary(tokenTallyFor(agent)) };
+  if (!agent) return { type: 'agentTokenUsage', id, ok: false };
+  const tally = tokenTallyFor(agent);
+  const isClaude = (agent.providerId ?? 'claude') === 'claude';
+  if (!isClaude && tally.format !== 'codex') return { type: 'agentTokenUsage', id, ok: false };
+  return { type: 'agentTokenUsage', id, ok: true, ...tokenUsageSummary(tally) };
 }

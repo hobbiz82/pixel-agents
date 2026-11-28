@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  codexProcesses,
   MachineRamBoard,
   machineRamSummary,
+  parseSysctl,
   parseVmStat,
   type SessionRoot,
 } from '../src/machineRam.js';
@@ -156,5 +158,98 @@ describe('MachineRamBoard', () => {
     expect(s?.totalBytes).toBe(4 * MB);
     expect(s?.usedBytes).toBeUndefined();
     expect(s?.sessionsBytes).toBe(600 * MB);
+  });
+});
+
+describe('Codex in the machine figure (Q6: the ChatGPT app minus its main process)', () => {
+  // Shapes measured 28/11 on this Mac: Codex lives inside ChatGPT.app; its helpers carry
+  // "mcp" in their flags, which the per-session rules would read as an MCP server.
+  const CODEX_TABLE = [
+    TABLE,
+    ps(400, 1, 171 * KB, '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'),
+    ps(
+      401,
+      400,
+      300 * KB,
+      '/Applications/ChatGPT.app/Contents/Frameworks/Codex Helper (Renderer).app/Contents/MacOS/Codex Helper (Renderer) --type=renderer --enable-features=mcp',
+    ),
+    ps(402, 400, 59 * KB, '/Applications/ChatGPT.app/Contents/Resources/codex app-server --mcp'),
+    ps(403, 402, 100 * KB, 'node /x/mcp-server-supabase/dist/index.js'),
+    ps(
+      410,
+      400,
+      38 * KB,
+      '/Applications/ChatGPT.app/Contents/Resources/Codex Computer Use.app/Contents/MacOS/Codex',
+    ),
+    // codex in a Terminal, installed with npm.
+    ps(450, 1, 1 * KB, '-zsh'),
+    ps(500, 450, 40 * KB, 'node /opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js'),
+    // codex started by a Claude session belongs to that session.
+    ps(600, 100, 20 * KB, 'codex exec hi'),
+  ].join('\n');
+
+  const sum = machineRamSummary(
+    {
+      rows: parsePsRows(CODEX_TABLE),
+      codex: codexProcesses(CODEX_TABLE),
+      sessions: [SESSIONS[0]],
+      at: 0,
+    },
+    { totalBytes: 16 * 1024 * MB },
+  );
+
+  it('counts every Codex process except the ChatGPT main process, and what they started', () => {
+    expect(sum.codexBytes).toBe((300 + 59 + 100 + 38 + 40) * MB);
+    expect(sum.codexProcessCount).toBe(5);
+  });
+
+  it('Codex processes are one kind; what Codex started keeps its own kind', () => {
+    const by = Object.fromEntries(sum.breakdown.map((b) => [b.kind, b.bytes]));
+    expect(by.codexApp).toBe((300 + 59 + 38 + 40) * MB);
+    expect(by.supabase).toBe((100 + 100) * MB); // Codex's + session A's
+    expect(by.mcpOther).toBeUndefined();
+  });
+
+  it('a codex started by a Claude session stays in that session', () => {
+    expect(sum.top.find((t) => t.name === 'Kho')?.bytes).toBe((600 + 20) * MB);
+  });
+
+  it('Codex is one line among the heaviest, and part of the total', () => {
+    expect(sum.top.map((t) => [t.name, t.provider])).toEqual([
+      ['Kho', undefined],
+      ['Codex', 'codex'],
+    ]);
+    expect(sum.sessionsBytes).toBe((620 + 537) * MB);
+    expect(sum.sessionCount).toBe(1);
+  });
+
+  it('no Codex running: no Codex line', () => {
+    const s = machineRamSummary(
+      { rows: parsePsRows(TABLE), codex: codexProcesses(TABLE), sessions: [SESSIONS[0]], at: 0 },
+      { totalBytes: 1 },
+    );
+    expect(s.codexProcessCount).toBe(0);
+    expect(s.top.some((t) => t.provider === 'codex')).toBe(false);
+  });
+});
+
+describe('parseSysctl', () => {
+  it('reads memory pressure (as Activity Monitor colours it) and swap in use', () => {
+    const out =
+      'kern.memorystatus_vm_pressure_level: 2\nvm.swapusage: total = 5120.00M  used = 4459.12M  free = 660.88M  (encrypted)';
+    expect(parseSysctl(out)).toEqual({
+      pressure: 'warn',
+      swapUsedBytes: Math.round(4459.12 * MB),
+    });
+    expect(parseSysctl('kern.memorystatus_vm_pressure_level: 1').pressure).toBe('normal');
+    expect(parseSysctl('kern.memorystatus_vm_pressure_level: 4').pressure).toBe('critical');
+    expect(
+      parseSysctl('vm.swapusage: total = 1.00G  used = 1.50G  free = 0.00M').swapUsedBytes,
+    ).toBe(Math.round(1.5 * 1024 * MB));
+  });
+
+  it('answers nothing it cannot read', () => {
+    expect(parseSysctl('')).toEqual({});
+    expect(parseSysctl('kern.memorystatus_vm_pressure_level: 9')).toEqual({});
   });
 });

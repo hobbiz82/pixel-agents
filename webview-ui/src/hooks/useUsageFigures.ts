@@ -9,8 +9,10 @@ const MACHINE_RAM_REFRESH_MS = 15_000;
 const TOKEN_REFRESH_MS = 5_000;
 
 /**
- * mptl fork: RAM of all sessions against the Mac, while its panel is open.
- * Tokened offices only — the server refuses requestMachineRam from a read-only one.
+ * mptl fork: RAM of all sessions against the Mac, for the toolbar button that
+ * always shows it (Q1). Asks while the page is visible, and again as soon as it
+ * comes back. Mounted only in tokened offices (a read-only one has no toolbar,
+ * and the server refuses requestMachineRam from it).
  */
 export function useMachineRam(): MachineRam | undefined {
   const [reply, setReply] = useState<MachineRam | undefined>(undefined);
@@ -18,11 +20,18 @@ export function useMachineRam(): MachineRam | undefined {
     const off = transport.onMessage((m) => {
       if (m.type === 'machineRam') setReply(m);
     });
-    const ask = () => transport.send({ type: 'requestMachineRam' });
+    const ask = () => {
+      if (!document.hidden) transport.send({ type: 'requestMachineRam' });
+    };
+    const onVisible = () => {
+      if (!document.hidden) ask();
+    };
     ask();
     const timer = setInterval(ask, MACHINE_RAM_REFRESH_MS);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
       off();
     };
   }, []);

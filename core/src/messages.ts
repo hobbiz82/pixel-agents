@@ -408,17 +408,42 @@ export interface MachineRam {
   totalBytes?: number;
   usedBytes?: number;
   freeBytes?: number;
+  pressure?: MemoryPressure;
+  swapUsedBytes?: number;
   sessionsBytes?: number;
   sessionCount?: number;
-  breakdown?: ProcessKindTotal[];
+  codexBytes?: number;
+  codexProcessCount?: number;
+  breakdown?: MachineKindTotal[];
   top?: MachineRamSession[];
   measuredAt?: number;
 }
+
+export type MemoryPressure = 'normal' | 'warn' | 'critical';
+
+export interface MachineKindTotal {
+  kind: MachineKind;
+  bytes: number;
+  count: number;
+}
+
+export type MachineKind =
+  | 'engine'
+  | 'supabase'
+  | 'chromeDevtools'
+  | 'gitnexus'
+  | 'mcpOther'
+  | 'playwright'
+  | 'devServer'
+  | 'node'
+  | 'other'
+  | 'codexApp';
 
 export interface MachineRamSession {
   name: string;
   bytes: number;
   agentId?: number;
+  provider?: SessionProvider;
 }
 
 export interface AgentTokenUsage {
@@ -433,8 +458,14 @@ export interface AgentTokenUsage {
   compactions?: number;
   cacheHitRate?: number;
   tokensPerSecond?: number;
+  speedScope?: TokenSpeedScope;
+  format?: TokenFormat;
   history?: TokenHistory;
 }
+
+export type TokenSpeedScope = 'message' | 'turn';
+
+export type TokenFormat = 'claude' | 'codex';
 
 export type TokenHistory = 'reading' | 'complete' | 'failed';
 
@@ -759,10 +790,10 @@ export interface ArchiveSession {
   type: 'archiveSession';
   id: number;
   folder?: string;
-  stop?: AnonymousSchema_386[];
+  stop?: AnonymousSchema_391[];
 }
 
-export interface AnonymousSchema_386 {
+export interface AnonymousSchema_391 {
   pid: number;
   start: string;
 }

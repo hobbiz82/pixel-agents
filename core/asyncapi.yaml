@@ -2088,7 +2088,11 @@ components:
         from the session poller's last `ps` (no extra `ps`); kinds as in the
         session RAM panel. usedBytes = Activity Monitor's "Memory Used" (vm_stat),
         freeBytes = never-used pages; either is absent when it could not be read.
-        ok = false before the poller's first snapshot.
+        pressure = the kernel's memory pressure level (Activity Monitor's graph
+        colour); swapUsedBytes from vm.swapusage. sessionsBytes counts every
+        Claude session plus Codex (the ChatGPT app's Codex processes and what
+        they started, minus the ChatGPT main process); sessionCount counts
+        Claude sessions only. ok = false before the poller's first snapshot.
       type: object
       additionalProperties: false
       required: [type, ok]
@@ -2103,15 +2107,23 @@ components:
           type: integer
         freeBytes:
           type: integer
+        pressure:
+          $ref: '#/components/schemas/MemoryPressure'
+        swapUsedBytes:
+          type: integer
         sessionsBytes:
           type: integer
         sessionCount:
           type: integer
+        codexBytes:
+          type: integer
+        codexProcessCount:
+          type: integer
         breakdown:
-          description: RAM of every session tree together by process kind, largest first.
+          description: RAM of every session tree and Codex together by process kind, largest first.
           type: array
           items:
-            $ref: '#/components/schemas/ProcessKindTotal'
+            $ref: '#/components/schemas/MachineKindTotal'
         top:
           description: The heaviest sessions, largest first (at most 5).
           type: array
@@ -2133,6 +2145,9 @@ components:
           type: integer
         agentId:
           type: integer
+        provider:
+          description: Set on the one Codex line.
+          $ref: '#/components/schemas/SessionProvider'
 
     RequestTokenUsage:
       description: mptl fork. Ask for one agent's running token use (read-only, tokened offices only).
@@ -2149,9 +2164,11 @@ components:
       description: |
         mptl fork. Reply to requestTokenUsage, to the asking client only: the
         session's token totals read from its transcript's usage (each message
-        once). ok = false when the session's transcript does not record usage
-        this way (Codex). cacheHitRate (0..1) and tokensPerSecond (the newest
-        message) are absent when the transcript does not say. history: whether
+        once; a Codex rollout's newest cumulative token_count). ok = false when
+        the transcript records no usage. cacheHitRate (0..1) and tokensPerSecond
+        are absent when the transcript does not say; speedScope says what the
+        speed covers (message = the newest message's generation, Claude; turn =
+        the newest turn's output over its whole duration, Codex). history: whether
         the transcript before watching began has been read (reading, complete,
         failed — totals then count only from when watching began).
       type: object
@@ -2180,6 +2197,10 @@ components:
           type: number
         tokensPerSecond:
           type: number
+        speedScope:
+          $ref: '#/components/schemas/TokenSpeedScope'
+        format:
+          $ref: '#/components/schemas/TokenFormat'
         history:
           $ref: '#/components/schemas/TokenHistory'
 
@@ -2187,3 +2208,48 @@ components:
       description: mptl fork. Whether a session's transcript before watching began has been read into its token totals.
       type: string
       enum: [reading, complete, failed]
+
+    TokenSpeedScope:
+      description: mptl fork. What a session's tokens-per-second covers.
+      type: string
+      enum: [message, turn]
+
+    TokenFormat:
+      description: mptl fork. Which transcript format the token totals were read from.
+      type: string
+      enum: [claude, codex]
+
+    MemoryPressure:
+      description: mptl fork. The kernel's memory pressure level (kern.memorystatus_vm_pressure_level 1, 2, 4).
+      type: string
+      enum: [normal, warn, critical]
+
+    MachineKind:
+      description: mptl fork. The session RAM kinds plus the Codex app's own processes.
+      type: string
+      enum:
+        [
+          engine,
+          supabase,
+          chromeDevtools,
+          gitnexus,
+          mcpOther,
+          playwright,
+          devServer,
+          node,
+          other,
+          codexApp,
+        ]
+
+    MachineKindTotal:
+      description: mptl fork. RAM of one kind across every session tree and Codex.
+      type: object
+      additionalProperties: false
+      required: [kind, bytes, count]
+      properties:
+        kind:
+          $ref: '#/components/schemas/MachineKind'
+        bytes:
+          type: integer
+        count:
+          type: integer

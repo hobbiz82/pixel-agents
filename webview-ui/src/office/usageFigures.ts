@@ -4,9 +4,15 @@
  * existing formatRam). The server measures (server/src/machineRam.ts,
  * server/src/tokenUsage.ts); this only turns its answers into text.
  */
-import type { AgentTokenUsage, MachineRam } from '../../../core/src/messages.js';
+import type {
+  AgentTokenUsage,
+  MachineKind,
+  MachineKindTotal,
+  MachineRam,
+  MemoryPressure,
+} from '../../../core/src/messages.js';
 import { formatRam } from './sessionMetaLabels.js';
-import { type BreakdownLine, breakdownLines } from './sessionResources.js';
+import { type BreakdownLine, kindLabel } from './sessionResources.js';
 
 /** What a figure says when the transcript or the machine does not record it. */
 export const UNKNOWN = 'chưa rõ';
@@ -88,7 +94,10 @@ export function tokenLines(u: AgentTokenUsage | undefined): FigureLine[] {
     },
     {
       label: LABELS.speed,
-      value: u.tokensPerSecond === undefined ? UNKNOWN : formatRate(u.tokensPerSecond),
+      value:
+        u.tokensPerSecond === undefined
+          ? UNKNOWN
+          : `${formatRate(u.tokensPerSecond)}${u.speedScope === 'turn' ? ' (cả lượt)' : ''}`,
     },
     { label: LABELS.compactions, value: compactions },
   ];
@@ -102,15 +111,50 @@ export interface SessionRamLine {
   agentId?: number;
 }
 
+/** A kind line of the machine panel: the session panel's kinds plus Codex (app). */
+export interface MachineKindLine extends Omit<BreakdownLine, 'kind'> {
+  kind: MachineKind;
+}
+
+/** Colour of the RAM button and panel; `unknown` when the kernel level was not read. */
+export type PressureLevel = MemoryPressure | 'unknown';
+
+const PRESSURE_TEXT: Record<MemoryPressure, string> = {
+  normal: 'bình thường',
+  warn: 'cao',
+  critical: 'rất cao',
+};
+
+function machineKindLines(breakdown: MachineKindTotal[]): MachineKindLine[] {
+  const total = breakdown.reduce((n, b) => n + b.bytes, 0);
+  return breakdown.map((b) => ({
+    kind: b.kind,
+    label: b.kind === 'codexApp' ? 'Codex (app)' : kindLabel(b.kind),
+    ramText: formatRam(b.bytes),
+    count: b.count,
+    pct: total > 0 ? Math.round((b.bytes / total) * 100) : 0,
+  }));
+}
+
 export interface MachineRamView {
+  /** What the toolbar button says: "RAM 16,9 GB · máy 90%". */
+  buttonText: string;
+  level: PressureLevel;
+  pressureText: string;
+  swapText: string | null;
   sessionsText: string;
   /** Sessions' share of the Mac's total memory. */
   sessionsShare: string;
   countText: string;
   machineText: string;
   freeText: string | null;
-  kinds: BreakdownLine[];
+  kinds: MachineKindLine[];
   top: SessionRamLine[];
+}
+
+/** A ratio as a whole percent, the way the button and the share read. */
+function wholePercent(ratio: number): string {
+  return formatPercent(Math.round(ratio * 100) / 100);
 }
 
 /** The panel's text; null before the server has a `ps` snapshot. */
@@ -119,20 +163,30 @@ export function machineRamView(m: MachineRam | undefined): MachineRamView | null
   const total = m.totalBytes;
   const sessions = m.sessionsBytes ?? 0;
   const count = m.sessionCount ?? 0;
+  const codex = (m.codexProcessCount ?? 0) > 0;
+  let countText =
+    count > 0 ? `${formatCount(count)} phiên Claude` : 'Chưa có phiên Claude nào chạy';
+  if (codex) countText += count > 0 ? ' + Codex' : ' · có Codex';
+  const machineShare =
+    m.usedBytes === undefined ? '' : ` · máy ${wholePercent(m.usedBytes / Math.max(total, 1))}`;
   const used =
     m.usedBytes === undefined
       ? `đang dùng ${UNKNOWN}`
       : `đang dùng ${formatRam(m.usedBytes)} · còn ${formatRam(Math.max(total - m.usedBytes, 0))}`;
   return {
+    buttonText: `RAM ${formatRam(sessions)}${machineShare}`,
+    level: m.pressure ?? 'unknown',
+    pressureText: `Áp lực bộ nhớ: ${m.pressure ? PRESSURE_TEXT[m.pressure] : UNKNOWN}`,
+    swapText: m.swapUsedBytes === undefined ? null : `Swap đang dùng ${formatRam(m.swapUsedBytes)}`,
     sessionsText: formatRam(sessions),
-    sessionsShare: formatPercent(Math.round((sessions / Math.max(total, 1)) * 100) / 100),
-    countText: count > 0 ? `${formatCount(count)} phiên Claude` : 'Chưa có phiên Claude nào chạy',
+    sessionsShare: wholePercent(sessions / Math.max(total, 1)),
+    countText,
     machineText: `Máy ${formatRam(total)} · ${used}`,
     freeText:
       m.freeBytes === undefined
         ? null
         : `Trống hẳn ${formatRam(m.freeBytes)} (macOS giữ phần còn lại làm cache)`,
-    kinds: breakdownLines(m.breakdown ?? []),
+    kinds: machineKindLines(m.breakdown ?? []),
     top: (m.top ?? []).map((t) => ({
       name: t.name,
       ramText: formatRam(t.bytes),

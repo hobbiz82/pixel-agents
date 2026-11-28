@@ -246,3 +246,148 @@ describe('tokenTallyFor', () => {
     expect(tokenUsageSummary(tokenTallyFor(agent)).compactions).toBe(0);
   });
 });
+
+/** Shaped like Codex rollout records (measured 28/11 on 15 real rollouts, counts only). */
+function codexCount(
+  at: string,
+  total: { input: number; cached: number; write?: number; output: number },
+): Record<string, unknown> {
+  const usage = {
+    input_tokens: total.input,
+    cached_input_tokens: total.cached,
+    cache_write_input_tokens: total.write ?? 0,
+    output_tokens: total.output,
+    reasoning_output_tokens: 0,
+    total_tokens: total.input + total.output,
+  };
+  return {
+    timestamp: at,
+    type: 'event_msg',
+    payload: {
+      type: 'token_count',
+      info: { total_token_usage: usage, last_token_usage: usage, model_context_window: 258400 },
+    },
+  };
+}
+const codexStart = (at: string) => ({
+  timestamp: at,
+  type: 'event_msg',
+  payload: { type: 'task_started', turn_id: 't' },
+});
+const codexDone = (at: string, durationMs: number) => ({
+  timestamp: at,
+  type: 'event_msg',
+  payload: { type: 'task_complete', turn_id: 't', duration_ms: durationMs },
+});
+const codexCompacted = { timestamp: '2026-11-28T10:00:00.000Z', type: 'compacted', payload: {} };
+
+describe('Codex rollouts', () => {
+  it('totals are the newest cumulative count; cached input is part of input there', () => {
+    const t = newTokenTally();
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:01.000Z', { input: 100, cached: 60, output: 10 }),
+      'live',
+    );
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:02.000Z', { input: 300, cached: 240, write: 5, output: 30 }),
+      'live',
+    );
+    const s = tokenUsageSummary(t);
+    expect(s.format).toBe('codex');
+    expect(s.inputTokens).toBe(60);
+    expect(s.cacheReadTokens).toBe(240);
+    expect(s.cacheWriteTokens).toBe(5);
+    expect(s.outputTokens).toBe(30);
+    expect(s.cacheHitRate).toBeCloseTo(0.8);
+  });
+
+  it('a count the history scan reads after the stream never replaces the newer one', () => {
+    const t = newTokenTally();
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:05:00.000Z', { input: 900, cached: 0, output: 90 }),
+      'live',
+    );
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:00.000Z', { input: 100, cached: 0, output: 10 }),
+      'history',
+    );
+    expect(tokenUsageSummary(t).outputTokens).toBe(90);
+  });
+
+  it('counts compactions', () => {
+    const t = newTokenTally();
+    foldTokenRecord(t, codexCompacted, 'live');
+    expect(tokenUsageSummary(t).compactions).toBe(1);
+  });
+
+  it('speed is the average of the newest whole turn: its output over its duration', () => {
+    const t = newTokenTally();
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:00.000Z', { input: 10, cached: 0, output: 100 }),
+      'live',
+    );
+    foldTokenRecord(t, codexStart('2026-11-28T10:00:01.000Z'), 'live');
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:03.000Z', { input: 20, cached: 0, output: 300 }),
+      'live',
+    );
+    foldTokenRecord(t, codexDone('2026-11-28T10:00:05.000Z', 4_000), 'live');
+    const s = tokenUsageSummary(t);
+    expect(s.tokensPerSecond).toBeCloseTo(50);
+    expect(s.speedScope).toBe('turn');
+  });
+
+  it('a turn whose start was not seen has no speed', () => {
+    const t = newTokenTally();
+    foldTokenRecord(
+      t,
+      codexCount('2026-11-28T10:00:03.000Z', { input: 20, cached: 0, output: 300 }),
+      'live',
+    );
+    foldTokenRecord(t, codexDone('2026-11-28T10:00:05.000Z', 4_000), 'live');
+    expect(tokenUsageSummary(t).tokensPerSecond).toBeUndefined();
+  });
+
+  it('Claude transcripts say their speed is per message', () => {
+    const t = newTokenTally();
+    foldTokenRecord(t, user('2026-11-28T10:00:00.000Z'), 'live');
+    foldTokenRecord(
+      t,
+      assistant('m1', '2026-11-28T10:00:02.000Z', { read: 1, output: 20 }),
+      'live',
+    );
+    expect(tokenUsageSummary(t).speedScope).toBe('message');
+    expect(tokenUsageSummary(t).format).toBe('claude');
+  });
+
+  it('the history scan reads Codex records too', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-codex-'));
+    try {
+      const file = path.join(dir, 'rollout.jsonl');
+      const body =
+        [
+          codexStart('2026-11-28T10:00:00.000Z'),
+          codexCount('2026-11-28T10:00:01.000Z', { input: 50, cached: 25, output: 40 }),
+          codexDone('2026-11-28T10:00:02.000Z', 2_000),
+          codexCompacted,
+        ]
+          .map((r) => JSON.stringify(r))
+          .join('\n') + '\n';
+      fs.writeFileSync(file, body);
+      const t = newTokenTally();
+      await readTokenHistory(file, Buffer.byteLength(body), t);
+      const s = tokenUsageSummary(t);
+      expect(s.outputTokens).toBe(40);
+      expect(s.compactions).toBe(1);
+      expect(s.tokensPerSecond).toBeCloseTo(20);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

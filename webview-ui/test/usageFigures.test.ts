@@ -185,4 +185,80 @@ describe('machineRamView', () => {
     expect(machineRamView({ type: 'machineRam', ok: false })).toBeNull();
     expect(machineRamView(undefined)).toBeNull();
   });
+
+  it('the button carries the figure itself: sessions, then the share of the Mac in use (Q1, Q4)', () => {
+    expect(v?.buttonText).toBe('RAM 12,0 GB · máy 92%');
+    const w = machineRamView({
+      type: 'machineRam',
+      ok: true,
+      totalBytes: 48 * GB,
+      sessionsBytes: GB,
+    });
+    expect(w?.buttonText).toBe('RAM 1,0 GB');
+  });
+});
+
+describe('machineRamView with Codex and memory pressure (Q3, Q5, Q6)', () => {
+  const base = {
+    type: 'machineRam' as const,
+    ok: true,
+    totalBytes: 48 * GB,
+    usedBytes: 43 * GB,
+    sessionsBytes: 13 * GB,
+    sessionCount: 2,
+    codexBytes: GB,
+    codexProcessCount: 5,
+    breakdown: [
+      { kind: 'engine' as const, bytes: 8 * GB, count: 2 },
+      { kind: 'codexApp' as const, bytes: GB, count: 4 },
+    ],
+    top: [
+      { name: 'Kho', bytes: 6 * GB, agentId: 1 },
+      { name: 'Codex', bytes: GB, provider: 'codex' as const },
+    ],
+  };
+
+  it('counts Codex beside the Claude sessions and labels its own processes', () => {
+    const v = machineRamView(base);
+    expect(v?.countText).toBe('2 phiên Claude + Codex');
+    expect(v?.kinds.map((k) => k.label)).toEqual(['Claude (engine)', 'Codex (app)']);
+    expect(v?.top.map((t) => t.name)).toEqual(['Kho', 'Codex']);
+    expect(machineRamView({ ...base, sessionCount: 0 })?.countText).toBe(
+      'Chưa có phiên Claude nào chạy · có Codex',
+    );
+  });
+
+  it("colours by the kernel's memory pressure, not by how full RAM looks", () => {
+    const at = (pressure?: 'normal' | 'warn' | 'critical') => machineRamView({ ...base, pressure });
+    expect(at('normal')?.level).toBe('normal');
+    expect(at('normal')?.pressureText).toBe('Áp lực bộ nhớ: bình thường');
+    expect(at('warn')?.pressureText).toBe('Áp lực bộ nhớ: cao');
+    expect(at('critical')?.level).toBe('critical');
+    expect(at('critical')?.pressureText).toBe('Áp lực bộ nhớ: rất cao');
+    expect(at(undefined)?.level).toBe('unknown');
+    expect(at(undefined)?.pressureText).toBe(`Áp lực bộ nhớ: ${UNKNOWN}`);
+  });
+
+  it('says how much swap is in use when the machine reports it', () => {
+    expect(machineRamView({ ...base, swapUsedBytes: 4.4 * GB })?.swapText).toBe(
+      'Swap đang dùng 4,4 GB',
+    );
+    expect(machineRamView(base)?.swapText).toBeNull();
+  });
+});
+
+describe('tokenLines speed scope (Q7)', () => {
+  it("a Codex speed is the whole turn's average and says so", () => {
+    const lines = tokenLines({
+      type: 'agentTokenUsage',
+      id: 1,
+      ok: true,
+      tokensPerSecond: 34,
+      speedScope: 'turn',
+      history: 'complete',
+    });
+    expect(lines.find((l) => l.label === 'Tốc độ lượt mới nhất')?.value).toBe(
+      '34 token/giây (cả lượt)',
+    );
+  });
 });

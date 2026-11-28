@@ -14,6 +14,17 @@
  * the never-used pages (measured 28/11: 0,35 GB free of 48 GB while the
  * machine was fine), so it is shown as "trống hẳn", not as what is left.
  *
+ * Codex (Q6, anh 28/11): on this Mac Codex lives inside ChatGPT.app (16
+ * processes, 0,88 GB measured 28/11), its chat and Codex sharing the helpers,
+ * so every process of a Codex/ChatGPT bundle or a `codex` binary counts as
+ * Codex except the ChatGPT main process itself. What Codex started keeps its own
+ * kind (an MCP server is still Supabase…); a `codex` a Claude session started
+ * stays in that session, as the session RAM panel shows it. The bundle helpers
+ * carry "mcp" in their flags, so they are never read with the MCP rule.
+ *
+ * Memory pressure (Q5) is the kernel's own level, the one Activity Monitor
+ * colours its graph with: this Mac sits at ~90 % used with pressure normal.
+ *
  * Read-only: nothing here writes or signals.
  */
 import { execFile } from 'node:child_process';
@@ -32,8 +43,13 @@ export interface SessionRoot {
   agentId?: number;
 }
 
+/** A Codex process, or the ChatGPT main process anh asked to leave out (Q6). */
+export type CodexProcess = 'codex' | 'excluded';
+
 export interface MachineSnapshot {
   rows: Map<number, PsRow>;
+  /** From the same `ps` (codexProcesses); absent = no Codex counted. */
+  codex?: Map<number, CodexProcess>;
   sessions: SessionRoot[];
   /** When `ps` ran (ms). */
   at: number;
@@ -45,18 +61,38 @@ export interface MachineMemory {
   usedBytes?: number;
   /** Pages nobody has used yet. */
   freeBytes?: number;
+  /** The kernel's memory pressure level. */
+  pressure?: MemoryPressure;
+  swapUsedBytes?: number;
 }
+
+export type MemoryPressure = 'normal' | 'warn' | 'critical';
 
 export interface SessionRam {
   name: string;
   bytes: number;
   agentId?: number;
+  /** Set on the one Codex line. */
+  provider?: 'codex';
+}
+
+/** The RAM panel's kinds plus Codex's own processes. */
+export type MachineKind = KindTotal['kind'] | 'codexApp';
+
+export interface MachineKindTotal {
+  kind: MachineKind;
+  bytes: number;
+  count: number;
 }
 
 export interface MachineRamSummary extends MachineMemory {
+  /** Every Claude session plus Codex. */
   sessionsBytes: number;
+  /** Claude sessions only (Codex is one app, not sessions). */
   sessionCount: number;
-  breakdown: KindTotal[];
+  codexBytes: number;
+  codexProcessCount: number;
+  breakdown: MachineKindTotal[];
   top: SessionRam[];
   measuredAt: number;
 }
@@ -97,18 +133,103 @@ export function machineRamSummary(snap: MachineSnapshot, mem: MachineMemory): Ma
     if (s.agentId !== undefined) one.agentId = s.agentId;
     top.push(one);
   }
+
+  const codex = codexTree(snap, roots);
+  all.push(...codex.others);
+  const codexApp = codex.app.reduce((n, rss) => n + rss, 0);
+  const codexBytes = codexApp + codex.others.reduce((n, e) => n + (e.rss ?? 0), 0);
+  const codexProcessCount = codex.app.length + codex.others.length;
+  if (codexProcessCount > 0) top.push({ name: 'Codex', bytes: codexBytes, provider: 'codex' });
   top.sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
+
+  const breakdown: MachineKindTotal[] = breakdownOf(all);
+  if (codex.app.length > 0) {
+    breakdown.push({ kind: 'codexApp', bytes: codexApp, count: codex.app.length });
+    breakdown.sort((a, b) => b.bytes - a.bytes); // stable: equal sizes keep the panel's order
+  }
 
   const out: MachineRamSummary = {
     totalBytes: mem.totalBytes,
-    sessionsBytes,
+    sessionsBytes: sessionsBytes + codexBytes,
     sessionCount: live.size,
-    breakdown: breakdownOf(all),
+    codexBytes,
+    codexProcessCount,
+    breakdown,
     top: top.slice(0, MACHINE_RAM_TOP),
     measuredAt: snap.at,
   };
   if (mem.usedBytes !== undefined) out.usedBytes = mem.usedBytes;
   if (mem.freeBytes !== undefined) out.freeBytes = mem.freeBytes;
+  if (mem.pressure !== undefined) out.pressure = mem.pressure;
+  if (mem.swapUsedBytes !== undefined) out.swapUsedBytes = mem.swapUsedBytes;
+  return out;
+}
+
+/**
+ * Codex's processes outside every Claude session: each Codex process (RSS in
+ * `app`) and what they started (`others`, with their own kind). Each pid once.
+ */
+function codexTree(
+  snap: MachineSnapshot,
+  claudeRoots: Set<number>,
+): { app: number[]; others: { kind: KindTotal['kind']; rss?: number }[] } {
+  const out = { app: [] as number[], others: [] as { kind: KindTotal['kind']; rss?: number }[] };
+  const codex = snap.codex;
+  if (!codex || codex.size === 0) return out;
+  const { rows } = snap;
+  const kids = new Map<number, number[]>();
+  for (const r of rows.values()) {
+    if (r.ppid === r.pid) continue;
+    const list = kids.get(r.ppid);
+    if (list) list.push(r.pid);
+    else kids.set(r.ppid, [r.pid]);
+  }
+  const counted = new Set<number>();
+  for (const [pid, what] of codex) {
+    if (what !== 'codex' || counted.has(pid) || !rows.has(pid)) continue;
+    if (ownerOf(pid, claudeRoots, rows) !== undefined) continue;
+    const stack = [pid];
+    while (stack.length > 0) {
+      const p = stack.pop() as number;
+      if (counted.has(p) || claudeRoots.has(p) || codex.get(p) === 'excluded') continue;
+      const row = rows.get(p);
+      if (!row) continue;
+      counted.add(p);
+      if (codex.get(p) === 'codex') out.app.push(row.rss ?? 0);
+      else out.others.push({ kind: row.kind, rss: row.rss });
+      stack.push(...(kids.get(p) ?? []));
+    }
+  }
+  return out;
+}
+
+/** Same columns as sessionInspect's PS_LINE; only pid and the command are taken here. */
+const PS_ARGS_LINE = /^\s*(\d+)\s+\d+\s+(?:\d+\s+)?\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4}\s+(.+)$/;
+const CODEX_BUNDLE = /\/(?:ChatGPT|Codex[^/]*)\.app\//;
+const CHATGPT_MAIN = /\/ChatGPT\.app\/Contents\/MacOS\/ChatGPT(\s|$)/;
+const CODEX_BINARY = /^codex([-_.][\w.-]*)?$/i;
+const NODE_LIKE = /^(node|bun|deno)$/;
+
+/** pid → Codex process, from the poller's `ps` output. The command lines stay here. */
+export function codexProcesses(psOut: string): Map<number, CodexProcess> {
+  const out = new Map<number, CodexProcess>();
+  for (const line of psOut.split('\n')) {
+    const m = PS_ARGS_LINE.exec(line);
+    if (!m) continue;
+    const args = m[2].trim();
+    const pid = Number(m[1]);
+    if (CHATGPT_MAIN.test(args)) {
+      out.set(pid, 'excluded');
+      continue;
+    }
+    const words = args.split(/\s+/);
+    const exe = words[0].split('/').pop() ?? '';
+    const script = (words[1] ?? '').split('/');
+    const viaNode =
+      NODE_LIKE.test(exe) &&
+      (script.includes('codex') || CODEX_BINARY.test(script[script.length - 1] ?? ''));
+    if (CODEX_BUNDLE.test(args) || CODEX_BINARY.test(exe) || viaNode) out.set(pid, 'codex');
+  }
   return out;
 }
 
@@ -133,14 +254,35 @@ export function parseVmStat(out: string): { usedBytes: number; freeBytes: number
   };
 }
 
-/** The Mac's memory right now: vm_stat, else what Node knows. */
+const PRESSURE: Record<string, MemoryPressure> = { '1': 'normal', '2': 'warn', '4': 'critical' };
+const UNIT: Record<string, number> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3 };
+
+/** `sysctl kern.memorystatus_vm_pressure_level vm.swapusage` → pressure and swap in use. */
+export function parseSysctl(out: string): Pick<MachineMemory, 'pressure' | 'swapUsedBytes'> {
+  const res: Pick<MachineMemory, 'pressure' | 'swapUsedBytes'> = {};
+  const level = /kern\.memorystatus_vm_pressure_level:\s*(\d+)/.exec(out)?.[1];
+  if (level && PRESSURE[level]) res.pressure = PRESSURE[level];
+  const swap = /vm\.swapusage:.*?used = ([\d.]+)([KMG])/.exec(out);
+  if (swap) res.swapUsedBytes = Math.round(Number(swap[1]) * UNIT[swap[2]]);
+  return res;
+}
+
+function run(file: string, args: string[]): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: 3000 }, (err, stdout) => resolve(err ? '' : stdout));
+  });
+}
+
+/** The Mac's memory right now: vm_stat + sysctl (no shell), else what Node knows. */
 export async function readMachineMemory(): Promise<MachineMemory> {
   const totalBytes = os.totalmem();
-  const out = await new Promise<string>((resolve) => {
-    execFile('vm_stat', [], { timeout: 3000 }, (err, stdout) => resolve(err ? '' : stdout));
-  });
-  const vm = parseVmStat(out);
-  return vm ? { totalBytes, ...vm } : { totalBytes, freeBytes: os.freemem() };
+  const [vmOut, sysOut] = await Promise.all([
+    run('vm_stat', []),
+    run('sysctl', ['kern.memorystatus_vm_pressure_level', 'vm.swapusage']),
+  ]);
+  const vm = parseVmStat(vmOut);
+  const base: MachineMemory = vm ? { totalBytes, ...vm } : { totalBytes, freeBytes: os.freemem() };
+  return { ...base, ...parseSysctl(sysOut) };
 }
 
 /**

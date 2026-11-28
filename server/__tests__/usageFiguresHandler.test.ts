@@ -35,7 +35,7 @@ function setup(privileged: boolean) {
     handleClientMessage(msg, (m) => sent.push(m), ctx);
     await new Promise((r) => setTimeout(r, 0));
   };
-  return { claude, board, sent, ask };
+  return { claude, codex, board, sent, ask };
 }
 
 describe('machine RAM + token use requests (mptl fork)', () => {
@@ -98,7 +98,36 @@ describe('machine RAM + token use requests (mptl fork)', () => {
     expect(sent.at(-1)).not.toHaveProperty('tokensPerSecond');
   });
 
-  it('a Codex agent or an unknown id is answered "not known", never with zeros', async () => {
+  it("answers a Codex agent's totals once its rollout recorded a token count", async () => {
+    const { sent, ask, codex } = setup(true);
+    foldTokenRecord(
+      tokenTallyFor(codex),
+      {
+        timestamp: '2026-11-28T10:00:00.000Z',
+        type: 'event_msg',
+        payload: {
+          type: 'token_count',
+          info: {
+            total_token_usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 },
+          },
+        },
+      },
+      'live',
+    );
+    await ask({ type: 'requestTokenUsage', id: 2 });
+    expect(sent.at(-1)).toMatchObject({
+      type: 'agentTokenUsage',
+      id: 2,
+      ok: true,
+      inputTokens: 6,
+      cacheReadTokens: 4,
+      outputTokens: 3,
+      format: 'codex',
+      speedScope: 'turn',
+    });
+  });
+
+  it('a Codex agent with no token count yet, or an unknown id, is answered "not known", never with zeros', async () => {
     const { sent, ask } = setup(true);
     await ask({ type: 'requestTokenUsage', id: 2 });
     expect(sent.at(-1)).toEqual({ type: 'agentTokenUsage', id: 2, ok: false });

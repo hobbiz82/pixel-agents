@@ -17,7 +17,12 @@ import type { AgentStateStore } from './agentStateStore.js';
 import type { ArchivedRef, ArchiveHide } from './archiveHide.js';
 import { type CodexSession, readCodexSessions } from './codexSessions.js';
 import type { LiveSession } from './fileWatcher.js';
-import { type MachineRamBoard, machineRamBoard, type SessionRoot } from './machineRam.js';
+import {
+  codexProcesses,
+  type MachineRamBoard,
+  machineRamBoard,
+  type SessionRoot,
+} from './machineRam.js';
 import { defaultArchiveIO, foldArchiveLog } from './sessionArchive.js';
 import { parsePsRows } from './sessionInspect.js';
 import { projectOfCwd } from './sessionProject.js';
@@ -273,7 +278,12 @@ export class SessionMetaPoller {
       if (agentId !== undefined) root.agentId = agentId;
       sessions.push(root);
     }
-    this.ramBoard.note({ rows: parsePsRows(psOut), sessions, at: Date.now() });
+    this.ramBoard.note({
+      rows: parsePsRows(psOut),
+      codex: codexProcesses(psOut),
+      sessions,
+      at: Date.now(),
+    });
   }
 
   setArchiveHide(h: ArchiveHide): void {

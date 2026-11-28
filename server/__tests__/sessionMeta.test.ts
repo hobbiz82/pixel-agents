@@ -323,6 +323,28 @@ describe('SessionMetaPoller', () => {
     expect(s?.breakdown.find((b) => b.kind === 'chromeDevtools')?.bytes).toBe(1024 * KB);
   });
 
+  it('counts Codex from the same snapshot, the ChatGPT main process left out (Q6)', async () => {
+    const store = new AgentStateStore();
+    const board = new MachineRamBoard(async () => ({ totalBytes: 64 * 1024 * KB }));
+    const poller = new SessionMetaPoller(
+      store,
+      {
+        readRecords: async () => [],
+        readPs: async () =>
+          [
+            '400 1 4096 Fri Nov 28 08:00:00 2026 /Applications/ChatGPT.app/Contents/MacOS/ChatGPT',
+            '402 400 1024 Fri Nov 28 08:00:01 2026 /Applications/ChatGPT.app/Contents/Resources/codex app-server',
+          ].join('\n'),
+      },
+      undefined,
+      board,
+    );
+    await poller.tick();
+    const s = await board.summary();
+    expect(s?.codexBytes).toBe(1024 * KB);
+    expect(s?.codexProcessCount).toBe(1);
+  });
+
   it('a failing ps or unreadable session folder leaves agents untouched', async () => {
     const store = new AgentStateStore();
     store.set(1, agent(1, 's1'));
