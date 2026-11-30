@@ -2,6 +2,42 @@
 
 Newest hand-off first. Keep the 3 newest blocks here; move older ones unchanged to `docs/archive/status-YYYY-MM.md`.
 
+## 🔁 Bàn giao 2026-11-30 17:54
+
+- **Thư mục dự án:** `/Users/seb/my-project/pixel-agents`. Worktree của phiên này là `.claude/worktrees/s1-session-footprint-d12ebb`.
+- **Branch:** `claude/handoff-2026-11-30` (chỉ tài liệu), cắt từ `main` `2f8a726`.
+- **`main` đã có thêm:** PR #14 (nút **Tắt phiên** cho phiên Claude, nhãn chỉ xem nói rõ lý do; Q18, Q19) và PR #15 (nút **Tắt phiên** trong bảng RAM; Q22).
+- **Máy Mac mini:** dịch vụ cổng 3300 chạy `2f8a726`, đọc từ `/api/health` ngày 30/11 sau 17:53. Thư mục chính đang ở `main` `2f8a726`.
+- **PR #13** vẫn mở. Dòng duy nhất của nó đã chuyển vào `docs/DECISIONS.md` thành Q24, nên có thể đóng PR này khi anh đồng ý.
+
+**Đã xong**
+
+- Bảng chi tiết agent biến mất vì trang mở không có mã sau lần đổi token, nên trang chỉ được xem. Lệnh mở lại trang có mã là `open "http://127.0.0.1:3300/?token=$(cat ~/.pixel-agents/standalone-token)"`.
+- Đo ngày 30/11: chỉ bấm xem một phiên trong app Claude thì không khởi động tiến trình nào. Phiên đang mở nhưng rảnh thì không tốn token mà vẫn giữ RAM. **Tắt phiên** trên Pixel đã tắt hẳn phiên "Higher-resolution office look".
+- Cách đọc dữ liệu của app Claude Desktop để lưu trữ luôn bên đó (Q19) bị chặn, vì thư mục `~/Library/Application Support/Claude` là vị trí được bảo vệ.
+- Kiểm lại trên `main` `2f8a726` ngày 30/11 lúc 17:54: check-types qua, 451 test webview và 1124 test server đều qua. Lint, build và e2e lần này không chạy lại.
+
+**Chưa kiểm**
+
+- Anh chưa báo kết quả B1–B3 trên bản `2f8a726`: nút **Tắt phiên…** cạnh **Làm mới** trong bảng RAM, hộp **Tắt phiên?** khi bấm, và lý do hiện trên trang chỉ xem.
+- Anh chưa báo T9: **Phiên** → **Đã kết thúc** → **Dọn được** → **Bỏ vào Thùng rác…**. Bộ e2e chưa chạy trên `main` mới.
+
+**Việc tiếp theo**
+
+1. Anh bấm B1–B3 và T9 ở trên, trên trang có mã.
+2. Đóng PR #13, chỉ khi anh nói.
+3. Tìm lý do nút **Quota** chỉ hiện Codex: ngày 30/11 lúc 17:38 file `~/.pixel-agents/claude-quota.json` vẫn chưa tồn tại.
+4. Sửa ba test e2e standalone hỏng sẵn, và gộp `pastTrashResultText` với `deleteResultText` thành một hàm.
+5. Câu chữ còn sót: `archiveBlock()` trong `webview-ui/src/office/sessionArchive.ts` vẫn ghi "…mới lưu trữ được" cho cả phiên Claude.
+
+**Câu hỏi còn mở** (đã ghi trong `docs/DECISIONS.md`)
+
+- Q5: anh đã thấy huy hiệu `v1.5.0 · <sha>` ở thanh dưới nhưng chưa xác nhận chỗ đặt. Q19: cách đọc dữ liệu app Claude vẫn bị chặn.
+- Chưa rõ: vì sao nhiều phiên Claude tự chạy lại lúc 13:45 ngày 30/11 (đoán là app khôi phục sau khi khởi động lại máy, chưa kiểm), và nút Archive trong app Claude có tắt tiến trình hay không.
+- Việc hoãn theo lời anh: cài Pixel Agents lên Surface để quản lý phiên Claude trên máy đó (Q23), thu gọn `CLAUDE.md`, CI cho fork, đồng bộ upstream v1.6.0, giao diện điện thoại.
+
+**Lệnh để tiếp tục:** mở phiên mới trong thư mục `/Users/seb/my-project/pixel-agents`, gõ "tiếp việc".
+
 ## 🔁 Bàn giao 2026-11-29 01:11
 
 > Khối 00:46 ngay bên dưới là bàn giao của phiên giao diện, cho phần cartoon. Hai khối bổ sung cho nhau; số câu hỏi trong `docs/DECISIONS.md` đã được sửa hết trùng (Q11–Q12 của phần giao diện, Q13–Q17 của phần gộp S1 + S2).
@@ -65,30 +101,5 @@ Newest hand-off first. Keep the 3 newest blocks here; move older ones unchanged 
 
 - Q5: huy hiệu `v1.5.0 · <sha>` đã làm ở chỗ mặc định (thanh công cụ dưới, sau Settings); anh chưa xác nhận chỗ đặt.
 - Q4 không còn mở: Q8 (chữ dễ đọc khắp trang) đã thay nó.
-
-**Lệnh để tiếp tục:** mở phiên mới trong thư mục `/Users/seb/my-project/pixel-agents`, gõ "tiếp việc".
-
-## 🔁 Bàn giao 2026-11-28 20:43
-
-- **Thư mục dự án:** `/Users/seb/my-project/pixel-agents`. Worktree của phiên này là `.claude/worktrees/ram-theo-tien-trinh-087f81`.
-- **Branch:** `feat/ram-theo-tien-trinh`, đầu branch là `eb4e51d` (chỉ tài liệu). Code của khung RAM nằm ở `be5f4b6`.
-- **PR:** hobbiz82/pixel-agents#6, khung RAM của phiên, vẫn đang mở và chưa merge. PR #5 (quota, duyệt quyền, thông báo) đã merge ngày 28/11 lúc 17:18.
-- **Máy Mac mini:** dịch vụ `com.mptl.pixel-agents` (cổng 3300) đang chạy `be5f4b6`. Thư mục chính `~/my-project/pixel-agents` đang ở trạng thái detached tại `be5f4b6`.
-
-**Đã xong**
-
-- Khung RAM của phiên: RAM chia theo loại tiến trình, danh sách tiến trình con, nút Dừng có hỏi lại. Đã qua check-types, lint, test:server (997), test:webview (346) và build. Chưa bấm thử giao diện thật (Tier C).
-- Báo cáo đánh giá 23 repo công cụ cho Claude, Codex và Desktop: `docs/research/2026-11-28-claude-tooling-review.md`. Anh chọn bộ tối giản (Q6): không cài app chạy nền; lịch sử token xem bằng `npx ccusage@20.1.2 claude daily --offline` và `codex daily --offline`, anh đã chạy được.
-
-**Việc tiếp theo**
-
-1. Anh chọn phương án giao diện (Q4). Sau đó em làm file demo HTML theo ui-ux-pro-max, ở ba cỡ 375, 768 và 1440 px, rồi làm vào PR #6.
-2. Làm huy hiệu `v1.5.0 · <sha>` (Q5): stamp sha lúc build trong `esbuild.js`, `/api/health` trả về `{version, sha, buildTime}`, đặt huy hiệu ở thanh công cụ dưới.
-3. Làm bảng test T# cho PR #6, cài lại, chờ anh nói merge. Sau merge: thư mục chính `switch main`, `pull --ff-only`, rồi chạy `install.sh`.
-
-**Câu hỏi còn mở** (đã ghi trong `docs/DECISIONS.md`)
-
-- Q4: chỉ làm lại khung RAM (P1, mặc định), chữ dễ đọc cho mọi bảng (P2), hay ngăn RAM có biểu đồ và lịch sử (P3)?
-- Q5: huy hiệu phiên bản đặt ở đâu? Mặc định là thanh công cụ dưới, sau nút Settings.
 
 **Lệnh để tiếp tục:** mở phiên mới trong thư mục `/Users/seb/my-project/pixel-agents`, gõ "tiếp việc".
