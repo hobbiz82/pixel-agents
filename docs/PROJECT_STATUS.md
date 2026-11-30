@@ -2,6 +2,36 @@
 
 Newest hand-off first. Keep the 3 newest blocks here; move older ones unchanged to `docs/archive/status-YYYY-MM.md`.
 
+## 🔁 Bàn giao 2026-12-01 01:36
+
+- **Thư mục dự án:** máy Surface, `C:\Claude Code\Pixel Agents` (clone mới ngày 30/11, không có worktree).
+- **Branch:** `claude/windows-surface`, code ở `32a457a`, vào `main` qua PR #17. Anh đã nói merge lúc 01:34 ngày 01/12.
+- **Máy Surface:** tác vụ Task Scheduler `PixelAgents` chạy server cổng 3300 từ `dist\cli.js` của thư mục này, với `--use-system-ca`. `/api/health` đọc lúc 01:31 trả về sha `32a457a`.
+
+**Đã xong** (anh đã kiểm trên trang có mã)
+
+- Q25: nhận các phiên Claude đang chạy, bảng RAM và nút **Tắt phiên** chạy trên Windows (T1–T4 đều đúng). Phần đọc tiến trình nằm trong `server/src/winProcesses.ts`.
+- Q26: trên Windows, **Tắt phiên** chỉ rút điện đúng tiến trình của phiên, sau đủ các bước kiểm như bản Mac.
+- Q27: tự khởi động khi đăng nhập và thêm lần kích hoạt mỗi 5 phút, bằng `scripts\windows\install-autostart.ps1`; gỡ bằng `uninstall-autostart.ps1`.
+- Q31: Quota hiện số cho cả Claude (máy chủ Anthropic, bằng đăng nhập `claude` → `/login`) và Codex (chạy `codex.exe` thật).
+- Test server không còn ghi vào `~/.pixel-agents` thật; hai file đã bị ghi nhầm nằm trong `~/.pixel-agents/backup-test-2026-12-01`.
+
+**Chưa kiểm / còn mở**
+
+- Chưa kiểm việc server tự chạy lại sau khi khởi động lại máy, và chưa kiểm lần kích hoạt mỗi 5 phút khi trình chạy ẩn bị tắt.
+- Đăng nhập Claude Code chỉ còn hạn khoảng 8 giờ. Hết hạn thì mục Claude dừng ở lần đọc cuối, cho tới khi anh mở `claude` trong terminal một lần.
+- Còn khoảng 27 test server hỏng trên Windows vì giả định đường dẫn và lệnh của Mac (sessionTrash, sessionFootprint, mockClaudeRunner, cli, …). Các test này đã hỏng từ trước PR #17.
+- Chưa có trên Windows: xóa phiên vào Thùng rác, mở vị trí file, thông báo đẩy, tiến trình mồ côi của phiên, áp lực bộ nhớ.
+- Bản Mac chưa đọc hạn mức Claude theo cách mới (trên Mac token nằm trong Keychain).
+
+**Việc tiếp theo**
+
+1. Sau khi merge: đưa thư mục Surface về `main`, build lại, rồi khởi động lại server để chạy bản `main`.
+2. Trên Mac: cài `main` mới bằng `install.sh` (hỏi anh trước), rồi đọc hạn mức Claude từ Keychain.
+3. Sửa các test server hỏng trên Windows.
+
+**Lệnh để tiếp tục:** mở phiên mới trong thư mục `C:\Claude Code\Pixel Agents` (Surface) hoặc `/Users/seb/my-project/pixel-agents` (Mac), gõ "tiếp việc".
+
 ## 🔁 Bàn giao 2026-11-30 17:54
 
 - **Thư mục dự án:** `/Users/seb/my-project/pixel-agents`. Worktree của phiên này là `.claude/worktrees/s1-session-footprint-d12ebb`.
@@ -72,34 +102,5 @@ Newest hand-off first. Keep the 3 newest blocks here; move older ones unchanged 
 
 - Q5: huy hiệu phiên bản đã đặt sau nút Settings, anh chưa xác nhận vị trí.
 - Việc hoãn theo lời anh: thu gọn `CLAUDE.md`, CI cho fork, đồng bộ upstream v1.6.0.
-
-**Lệnh để tiếp tục:** mở phiên mới trong thư mục `/Users/seb/my-project/pixel-agents`, gõ "tiếp việc".
-
-## 🔁 Bàn giao 2026-11-29 00:46
-
-- **Thư mục dự án:** `/Users/seb/my-project/pixel-agents`. Worktree của phiên này là `.claude/worktrees/ram-theo-tien-trinh-087f81`.
-- **Branch:** `main` đang ở `b0cd001`, đã có PR #6, #7, #8 và #9. Khối bàn giao này nằm trên nhánh `claude/ban-giao-2026-11-29` (chỉ tài liệu).
-- **PR đang mở:** hobbiz82/pixel-agents#10, nhánh `claude/cartoon-mugshot-a1e2d1`, sha `9b0acd7`, vào `main`. PR này làm cho ảnh mặt trên thẻ phiên đi theo công tắc **Văn phòng cartoon**; chưa merge.
-- **Đã merge ngày 28/11 (+07):** #6 khung RAM của phiên lúc 22:17, #8 RAM cả máy và token từng phiên lúc 22:21, #7 chữ dễ đọc và #9 văn phòng cartoon lúc 23:49.
-- **Máy Mac mini:** dịch vụ cổng 3300 vẫn chạy bản cũ `be5f4b6`, và thư mục chính đang detached ở `be5f4b6`. Vì vậy trên máy chưa có huy hiệu phiên bản, chữ dễ đọc, RAM cả máy hay văn phòng cartoon.
-
-**Đã xong**
-
-- Chữ dễ đọc khắp trang (Q8, PR #7): công tắc **Chữ dễ đọc** trong Settings đổi phông pixel sang phông hệ thống, cỡ chữ lớn hơn.
-- Văn phòng cartoon nhìn từ trên xuống (Q10, Q11, PR #9): công tắc **Văn phòng cartoon**, mặc định tắt; khi sửa bố cục thì văn phòng quay về pixel.
-- Ảnh mặt thẻ phiên kiểu cartoon (Q12, PR #10): em đã đọc diff và chạy lại trên `9b0acd7` gồm check-types, `tsc -b`, lint (0 lỗi, 1 cảnh báo cũ ở `App.tsx:381`), format và test:webview (417 test qua).
-- Ba test e2e standalone hỏng sẵn từ trước, đã chạy lại trên `feat/ram-theo-tien-trinh` @ `6f7c6c5` và vẫn hỏng: `directory-modal.spec.ts:44`, `directory-modal.spec.ts:99`, `ui.spec.ts:140`.
-
-**Việc tiếp theo**
-
-1. Anh nói merge PR #10 (và PR bàn giao này, chỉ tài liệu, không cần deploy).
-2. Đưa thư mục chính về `main` mới nhất (`git -C "/Users/seb/my-project/pixel-agents" switch main`, rồi `pull --ff-only`), sau đó chạy `bash /Users/seb/local-ai-system/mac-node/pixel-agents/install.sh` để dịch vụ cổng 3300 chạy bản mới; hỏi anh trước khi cài. Sha đã cài nằm trong `$(npm root -g)/pixel-agents/.mptl-sha`.
-3. Một vòng Tier C chung cho mọi thứ đã merge: chữ dễ đọc, huy hiệu phiên bản, khung RAM, văn phòng cartoon và ảnh thẻ. Chưa cần test trên điện thoại.
-4. Sửa ba test e2e hỏng sẵn (đã có thẻ đề xuất "Sửa 3 test e2e standalone đang hỏng sẵn").
-
-**Câu hỏi còn mở** (đã ghi trong `docs/DECISIONS.md`)
-
-- Q5: huy hiệu `v1.5.0 · <sha>` đã làm ở chỗ mặc định (thanh công cụ dưới, sau Settings); anh chưa xác nhận chỗ đặt.
-- Q4 không còn mở: Q8 (chữ dễ đọc khắp trang) đã thay nó.
 
 **Lệnh để tiếp tục:** mở phiên mới trong thư mục `/Users/seb/my-project/pixel-agents`, gõ "tiếp việc".
