@@ -234,8 +234,22 @@ export function codexBinary(
   env: NodeJS.ProcessEnv = process.env,
   home: string = os.homedir(),
   exists: (p: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform,
 ): string {
   if (env.PIXEL_AGENTS_CODEX_BIN) return env.PIXEL_AGENTS_CODEX_BIN;
+  if (platform === 'win32') {
+    // Windows (Q25): npm installs `codex` as codex.cmd, which Node cannot run
+    // without a shell, so run the native codex.exe the npm package ships
+    // (measured 01/12 on the Surface, @openai/codex 0.130.0).
+    const appData = env.APPDATA || path.win32.join(home, 'AppData', 'Roaming');
+    const pkg = path.win32.join(appData, 'npm', 'node_modules', '@openai', 'codex', 'node_modules');
+    const candidates = [
+      path.win32.join(pkg, '@openai', 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc'),
+      path.win32.join(pkg, '@openai', 'codex-win32-arm64', 'vendor', 'aarch64-pc-windows-msvc'),
+    ].map((dir) => path.win32.join(dir, 'codex', 'codex.exe'));
+    candidates.push(path.win32.join(home, '.local', 'bin', 'codex.exe'));
+    return candidates.find((p) => exists(p)) ?? 'codex';
+  }
   const local = path.join(home, '.local', 'bin', 'codex');
   return exists(local) ? local : 'codex';
 }
