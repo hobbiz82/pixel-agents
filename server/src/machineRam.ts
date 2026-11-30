@@ -276,6 +276,12 @@ function run(file: string, args: string[]): Promise<string> {
 /** The Mac's memory right now: vm_stat + sysctl (no shell), else what Node knows. */
 export async function readMachineMemory(): Promise<MachineMemory> {
   const totalBytes = os.totalmem();
+  if (process.platform === 'win32') {
+    // Windows (Q25): os.freemem() is the "Available" figure, so total − available
+    // is Task Manager's "In use". No pressure level or swap reading here.
+    const freeBytes = os.freemem();
+    return { totalBytes, usedBytes: totalBytes - freeBytes, freeBytes };
+  }
   const [vmOut, sysOut] = await Promise.all([
     run('vm_stat', []),
     run('sysctl', ['kern.memorystatus_vm_pressure_level', 'vm.swapusage']),

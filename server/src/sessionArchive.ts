@@ -30,6 +30,7 @@ import {
   verifyStopTargets,
 } from './sessionInspect.js';
 import type { SessionMeta } from './types.js';
+import { winProcessPath, winProcessStart } from './winProcesses.js';
 
 export type ArchiveProvider = 'claude' | 'codex';
 
@@ -283,6 +284,8 @@ export function defaultArchiveIO(home: string = os.homedir()): ArchiveIO {
       }
     },
     processStart: async (pid) => {
+      // Windows (Q25, Q26): Claude writes procStart as a FILETIME; read the same.
+      if (process.platform === 'win32') return winProcessStart(pid);
       try {
         return (await run('ps', ['-o', 'lstart=', '-p', String(pid)], 5000)).trim() || null;
       } catch {
@@ -290,6 +293,7 @@ export function defaultArchiveIO(home: string = os.homedir()): ArchiveIO {
       }
     },
     processName: async (pid) => {
+      if (process.platform === 'win32') return winProcessPath(pid);
       try {
         return (await run('ps', ['-o', 'comm=', '-p', String(pid)], 5000)).trim() || null;
       } catch {
