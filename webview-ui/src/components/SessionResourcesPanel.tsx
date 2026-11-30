@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { archiveAction } from '../office/sessionArchive.js';
 import type { Footprint } from '../office/sessionFootprint.js';
 import type { Inspection } from '../office/sessionInspection.js';
 import { formatRam } from '../office/sessionMetaLabels.js';
@@ -27,6 +28,10 @@ interface SessionResourcesPanelProps {
   onRefresh: () => void;
   onStop: (pid: number, start: string) => void;
   onClose: () => void;
+  /** Tắt phiên: opens the same confirm as the character menu (Q22). */
+  onArchive: () => void;
+  /** Why Tắt phiên is off right now (busy, waiting…); null = offered. */
+  archiveBlock: string | null;
 }
 
 /**
@@ -47,7 +52,11 @@ export function SessionResourcesPanel({
   onRefresh,
   onStop,
   onClose,
+  onArchive,
+  archiveBlock,
 }: SessionResourcesPanelProps) {
+  // The panel only opens for Claude sessions.
+  const archive = archiveAction('claude');
   const [confirming, setConfirming] = useState<ProcessLine | null>(null);
   const kinds = breakdownLines(inspection?.breakdown ?? []);
   const lines = processLines(inspection);
@@ -72,6 +81,18 @@ export function SessionResourcesPanel({
             Làm mới
           </Button>
           <Button
+            size="sm"
+            variant={archiveBlock ? 'disabled' : 'default'}
+            aria-disabled={archiveBlock !== null}
+            title={archiveBlock ?? archive.hint}
+            onClick={() => {
+              if (!archiveBlock) onArchive();
+            }}
+            data-testid="resources-archive"
+          >
+            {archive.label}…
+          </Button>
+          <Button
             variant="ghost"
             size="sm"
             onClick={onClose}
@@ -83,6 +104,12 @@ export function SessionResourcesPanel({
           </Button>
         </div>
       </div>
+
+      {archiveBlock && (
+        <div className="text-xs text-text-muted" data-testid="resources-archive-reason">
+          {archiveBlock}
+        </div>
+      )}
 
       {!inspection && <div className="text-text-muted">Đang đo…</div>}
       {inspection && !inspection.ok && (
@@ -169,7 +196,7 @@ export function SessionResourcesPanel({
                         ) : (
                           <span
                             className="text-text-muted"
-                            title="Tắt cùng phiên: bấm Tắt phiên để lấy lại RAM này"
+                            title="Tắt cùng phiên: bấm Tắt phiên… ở đầu khung để lấy lại RAM này"
                           >
                             theo phiên
                           </span>
@@ -214,8 +241,8 @@ export function SessionResourcesPanel({
           )}
 
           <div className="text-xs text-text-muted">
-            MCP và engine tắt cùng phiên, nên muốn lấy lại phần RAM đó thì anh bấm Tắt phiên (chuột
-            phải vào nhân vật). Phiên vẫn còn trong app Claude.
+            MCP và engine tắt cùng phiên, nên muốn lấy lại phần RAM đó thì anh bấm Tắt phiên… ở đầu
+            khung này. Phiên vẫn còn trong app Claude.
           </div>
         </>
       )}

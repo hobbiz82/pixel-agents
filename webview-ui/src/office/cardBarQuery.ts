@@ -93,7 +93,7 @@ export function characterMenuActions(
 ): { archive: MenuAction; trash: MenuAction } {
   let archive: MenuAction = { enabled: true, reason: null };
   if (readOnly) {
-    archive = { enabled: false, reason: 'Trang chỉ xem — mở trang có mã để lưu trữ.' };
+    archive = { enabled: false, reason: 'Trang chỉ xem — mở trang có mã để tắt phiên.' };
   } else if (row.archiveBlock) {
     archive = { enabled: false, reason: row.archiveBlock };
   } else if (!row.providerId) {

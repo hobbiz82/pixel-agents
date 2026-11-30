@@ -1057,6 +1057,9 @@ function App() {
           onRefresh={sessionResources.refreshAll}
           onStop={sessionResources.stop}
           onClose={sessionResources.close}
+          onArchive={() => requestArchive(sessionResources.agentId)}
+          // archiveBlock reads status and attention only, never the clock.
+          archiveBlock={sessionInfoFor(sessionResources.agentId, 0)?.archiveBlock ?? null}
         />
       )}
       {archiveNotice && noticeShown === archiveNotice.at && (
