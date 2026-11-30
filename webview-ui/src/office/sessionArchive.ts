@@ -35,6 +35,25 @@ export function archiveBlock({ meta, attention }: ArchiveInput): string | null {
   return 'Chưa rõ phiên này chạy bằng gì — chưa lưu trữ được';
 }
 
+/**
+ * What the archive action is called (Q19, 2026-11-30). For Claude it only stops
+ * the process — the Claude app keeps the session in its list — so the button
+ * says Tắt phiên, not Lưu trữ; Codex really archives (`codex archive`).
+ */
+export function archiveAction(provider: ArchiveProvider | undefined): {
+  verb: string;
+  label: string;
+  hint: string;
+} {
+  return provider === 'claude'
+    ? {
+        verb: 'Tắt',
+        label: 'Tắt phiên',
+        hint: 'Tắt phiên này để lấy lại RAM; phiên vẫn còn trong app Claude (có hỏi lại)',
+      }
+    : { verb: 'Lưu trữ', label: 'Lưu trữ', hint: 'Lưu trữ phiên này (có hỏi lại)' };
+}
+
 export function archiveConfirmText(provider: ArchiveProvider): string {
   return provider === 'claude'
     ? 'Em chỉ dừng tiến trình của phiên (như bấm thoát) để giải phóng RAM; nhân vật biến mất khỏi văn phòng. Cuộc trò chuyện không xóa và vẫn còn trong danh sách của app Claude. Nếu phiên đang mở trong app, app có thể tự chạy lại ngay. Muốn ẩn khỏi app: bấm Archive trong app Claude.'

@@ -16,6 +16,9 @@ import { expectOverlayCount, expectOverlayVisible } from '../../helpers/office';
 import type { RecordedServerMessage } from '../../helpers/standalone';
 import { openSettingsModal, setSettings } from '../../helpers/webview';
 
+/** mptl fork (Q18): the read-only label, VIEW_ONLY_LABEL in webview-ui/src/constants.ts. */
+const VIEW_ONLY_TEXT = 'Chỉ xem — mở link có mã (token) để dùng đủ nút';
+
 test.describe('Standalone / hooks', () => {
   test('propagates hook-driven lifecycle into the browser UI @area:standalone', async ({
     page,
@@ -193,12 +196,12 @@ test.describe('Standalone / hooks consent', () => {
       for (const name of ['Settings', 'Layout', '+ Agent']) {
         await expect(spectator.getByRole('button', { name, exact: true })).toHaveCount(0);
       }
-      await expect(spectator.getByText('View only', { exact: true })).toBeVisible();
+      await expect(spectator.getByText(VIEW_ONLY_TEXT, { exact: true })).toBeVisible();
       // Its dismissal could never be recorded, so the update notice would
       // return on every load -- a read-only office doesn't show it at all.
       await expect(spectator.getByText(/^Updated to v/)).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
-      await expect(page.getByText('View only', { exact: true })).toHaveCount(0);
+      await expect(page.getByText(VIEW_ONLY_TEXT, { exact: true })).toHaveCount(0);
     } finally {
       await spectator.close();
     }

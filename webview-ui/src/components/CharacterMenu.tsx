@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { characterMenuActions } from '../office/cardBarQuery.js';
+import { archiveAction } from '../office/sessionArchive.js';
 import type { SessionRow } from '../office/sessionRows.js';
 import type { FigureLine } from '../office/usageFigures.js';
 import { Button } from './ui/Button.js';
@@ -104,7 +105,7 @@ export function CharacterMenu({
           size="sm"
           variant={actions.archive.enabled ? 'default' : 'disabled'}
           disabled={!actions.archive.enabled}
-          title={actions.archive.reason ?? 'Lưu trữ phiên này (có bước xác nhận)'}
+          title={actions.archive.reason ?? archiveAction(row.providerId).hint}
           role="menuitem"
           data-testid="character-menu-archive"
           onClick={() => {
@@ -112,7 +113,7 @@ export function CharacterMenu({
             onArchive(row.id);
           }}
         >
-          Lưu trữ…
+          {archiveAction(row.providerId).label}…
         </Button>
         {actions.archive.reason && (
           <div

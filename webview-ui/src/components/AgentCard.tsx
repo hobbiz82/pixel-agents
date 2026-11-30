@@ -1,4 +1,5 @@
 import { LONG_IDLE_COLOR } from '../constants.js';
+import { archiveAction } from '../office/sessionArchive.js';
 import type { SessionRow } from '../office/sessionRows.js';
 import type { CardVariant } from './cardBar.js';
 import { CharacterMugShot } from './CharacterMugShot.js';
@@ -48,6 +49,8 @@ interface AgentCardProps {
   onArchive?: (agentId: number) => void;
   /** Why Lưu trữ is not offered right now (busy, waiting…); null/absent = offered. */
   archiveBlock?: string | null;
+  /** Names the archive button (Claude: Tắt phiên, Codex: Lưu trữ). */
+  archiveProvider?: SessionRow['providerId'];
 }
 
 /** 10×10 archive box, drawn in SVG so it does not depend on the pixel font's glyphs. */
@@ -86,6 +89,7 @@ export function AgentCard({
   info,
   onArchive,
   archiveBlock = null,
+  archiveProvider,
   highlighted = false,
 }: AgentCardProps) {
   return (
@@ -137,9 +141,9 @@ export function AgentCard({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Lưu trữ phiên"
+            aria-label={archiveAction(archiveProvider).label}
             aria-disabled={archiveBlock !== null}
-            title={archiveBlock ?? 'Lưu trữ phiên này (có hỏi lại)'}
+            title={archiveBlock ?? archiveAction(archiveProvider).hint}
             data-testid="agent-card-archive"
             className={archiveBlock ? 'opacity-[var(--btn-disabled-opacity)] cursor-default' : ''}
             onClick={(e) => {

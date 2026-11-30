@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  archiveAction,
   archiveBlock,
   archiveConfirmText,
   archiveResultText,
@@ -51,6 +52,20 @@ describe('archiveBlock', () => {
     );
     expect(rows.find((r) => r.id === 1)?.archiveBlock).toBeNull();
     expect(rows.find((r) => r.id === 2)?.archiveBlock).toMatch(/^Đang chạy/);
+  });
+});
+
+describe('archiveAction', () => {
+  it('Claude: named Tắt phiên, since the Claude app keeps the session (Q19)', () => {
+    const a = archiveAction('claude');
+    expect(a.label).toBe('Tắt phiên');
+    expect(a.verb).toBe('Tắt');
+    expect(a.hint).toMatch(/vẫn còn trong app Claude/);
+  });
+
+  it('Codex and unknown or mixed picks keep Lưu trữ', () => {
+    expect(archiveAction('codex').label).toBe('Lưu trữ');
+    expect(archiveAction(undefined).verb).toBe('Lưu trữ');
   });
 });
 

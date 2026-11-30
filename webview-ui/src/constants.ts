@@ -721,3 +721,7 @@ export const FOOTPRINT_MAX_MB = 256;
 export const PAST_ROWS_SHOWN = 200;
 /** Most ended sessions one Bỏ vào Thùng rác sends (the server's MAX_TRASH). */
 export const PAST_TRASH_MAX = 50;
+
+// ── mptl fork: read-only office label (Q18) ──
+/** Says why the page has no controls and how to get them back (an old or missing token). */
+export const VIEW_ONLY_LABEL = 'Chỉ xem — mở link có mã (token) để dùng đủ nút';
