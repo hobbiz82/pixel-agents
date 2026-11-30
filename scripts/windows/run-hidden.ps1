@@ -30,7 +30,10 @@ while ($true) {
     continue
   }
   "[$(Get-Date -Format o)] start $cli --port $Port" | Out-File -Append -Encoding utf8 $log
-  $p = Start-Process -FilePath $node -ArgumentList @("`"$cli`"", '--port', "$Port") `
+  # --use-system-ca: trust the Windows certificate store. On the Surface the
+  # HTTPS chain to api.anthropic.com ends in a root only Windows knows, so
+  # Node's own list refused it (SELF_SIGNED_CERT_IN_CHAIN, 01/12).
+  $p = Start-Process -FilePath $node -ArgumentList @('--use-system-ca', "`"$cli`"", '--port', "$Port") `
     -WorkingDirectory $repo -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
   $p.WaitForExit()

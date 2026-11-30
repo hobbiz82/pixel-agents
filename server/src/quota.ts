@@ -483,7 +483,16 @@ export function claudeQuotaFromUsage(body: unknown, now: number): ProviderQuota 
 
 const defaultQuotaIO: QuotaIO = {
   readClaude: makeCodexQuotaReader({
-    fetchLive: () => fetchClaudeUsage(),
+    fetchLive: () =>
+      fetchClaudeUsage().catch((err: unknown) => {
+        // The reason only (status or network error); the token is never in it.
+        const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
+        const why = cause ? ` (${String(cause.code ?? cause.message ?? '')})` : '';
+        console.warn(
+          `[Pixel Agents] Claude quota not read: ${err instanceof Error ? err.message : String(err)}${why}`,
+        );
+        throw err;
+      }),
     readLog: () => readClaudeQuota(),
     parse: claudeQuotaFromUsage,
     tagLog: false,
