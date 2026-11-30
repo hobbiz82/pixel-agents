@@ -238,6 +238,7 @@ export function AgentCardBar({
           info={showInfo ? infoFor(agentId, now) : undefined}
           onArchive={onArchive}
           archiveBlock={onArchive && infoFor ? (infoFor(agentId, now)?.archiveBlock ?? null) : null}
+          archiveProvider={onArchive && infoFor ? infoFor(agentId, now)?.providerId : undefined}
         />
       ))}
     </div>

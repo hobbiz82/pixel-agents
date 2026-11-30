@@ -169,7 +169,7 @@ export function SessionResourcesPanel({
                         ) : (
                           <span
                             className="text-text-muted"
-                            title="Tắt theo phiên: Lưu trữ phiên để lấy lại RAM này"
+                            title="Tắt cùng phiên: bấm Tắt phiên để lấy lại RAM này"
                           >
                             theo phiên
                           </span>
@@ -214,7 +214,8 @@ export function SessionResourcesPanel({
           )}
 
           <div className="text-xs text-text-muted">
-            MCP và engine tắt theo phiên, nên muốn lấy lại phần RAM đó thì anh Lưu trữ phiên.
+            MCP và engine tắt cùng phiên, nên muốn lấy lại phần RAM đó thì anh bấm Tắt phiên (chuột
+            phải vào nhân vật). Phiên vẫn còn trong app Claude.
           </div>
         </>
       )}

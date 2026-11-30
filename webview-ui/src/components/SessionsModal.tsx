@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { LONG_IDLE_COLOR } from '../constants.js';
 import { useNow } from '../hooks/useNow.js';
 import { usePastSessions } from '../hooks/usePastSessions.js';
-import { type ArchivedSession, restoreHint } from '../office/sessionArchive.js';
+import { archiveAction, type ArchivedSession, restoreHint } from '../office/sessionArchive.js';
 import { providerTag } from '../office/sessionMetaLabels.js';
 import type { SessionRow } from '../office/sessionRows.js';
 import {
@@ -359,14 +359,14 @@ export function SessionsModal({
                               variant={row.archiveBlock ? 'disabled' : 'default'}
                               size="sm"
                               aria-disabled={row.archiveBlock !== null}
-                              title={row.archiveBlock ?? 'Lưu trữ phiên này (có hỏi lại)'}
+                              title={row.archiveBlock ?? archiveAction(row.providerId).hint}
                               data-testid="sessions-archive"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!row.archiveBlock) onArchive(row);
                               }}
                             >
-                              Lưu trữ
+                              {archiveAction(row.providerId).label}
                             </Button>
                           </td>
                         )}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import {
+  archiveAction,
   archiveConfirmText,
   type ArchiveProvider,
   BULK_MAX,
@@ -60,7 +61,9 @@ export function ArchiveConfirmModal({
   const { targets, skipped, over } = plan;
   const tools = [...new Set(targets.map((t) => t.provider))];
   const single = targets.length === 1 && skipped.length === 0 && over === 0;
-  const title = single ? 'Lưu trữ phiên?' : `Lưu trữ ${targets.length} phiên?`;
+  // Only Claude sessions → Tắt; any Codex in the pick keeps Lưu trữ.
+  const action = archiveAction(tools.length === 1 ? tools[0] : undefined);
+  const title = single ? `${action.verb} phiên?` : `${action.verb} ${targets.length} phiên?`;
   const ticked = (id: number): number[] =>
     ticks[id] ?? defaultStops(inspections[id]?.processes ?? []);
   const toggle = (id: number, pid: number) =>
@@ -219,7 +222,7 @@ export function ArchiveConfirmModal({
             onClick={confirm}
             data-testid="archive-confirm-button"
           >
-            {single ? 'Lưu trữ' : `Lưu trữ ${targets.length} phiên`}
+            {single ? action.label : `${action.verb} ${targets.length} phiên`}
             {stopCount > 0 ? ` + tắt ${stopCount} tiến trình` : ''}
           </Button>
         </div>
