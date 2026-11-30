@@ -121,6 +121,13 @@ describe('quota source and reading time (06/11 fix)', () => {
       readingLabel({ updatedAt: Date.parse('2026-11-06T09:42:00Z'), source: 'live' }, now),
     ).toBe('đọc lúc 16:42 · máy chủ Codex');
     expect(
+      readingLabel(
+        { updatedAt: Date.parse('2026-11-06T09:42:00Z'), source: 'live' },
+        now,
+        'claude',
+      ),
+    ).toBe('đọc lúc 16:42 · máy chủ Anthropic');
+    expect(
       readingLabel({ updatedAt: Date.parse('2026-11-06T07:43:00Z'), source: 'log' }, now),
     ).toBe('đọc lúc 14:43 · nhật ký trên máy, có thể cũ');
     expect(readingLabel({ updatedAt: Date.parse('2026-11-04T01:00:00Z') }, now)).toBe(

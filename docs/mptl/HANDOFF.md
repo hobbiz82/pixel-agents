@@ -46,6 +46,7 @@ npm run test:package-contract
 - Claude status line writer: installed only on the user's click, only when `~/.claude/settings.json` has no `statusLine`; uninstall removes only ours. It writes `~/.pixel-agents/claude-quota.json` (0600).
 - A client without the server token is read-only: every message except `webviewReady` is refused in `handleClientMessage`. New message types are privileged by default; keep it that way.
 - Never print or commit the page token, `~/.config/local-ai/*.env`, or process command lines.
+- Windows (Q26): there is no `SIGTERM`; `process.kill(pid, 'SIGTERM')` ends the process at once (measured 30/11: no handler ran, exit code 1). Every check above still runs first, and it still targets one pid at a time, never a tree. The start-time check compares the record's `procStart` (a FILETIME on Windows) with `Get-Process … StartTime.ToFileTimeUtc()` (`server/src/winProcesses.ts`).
 
 ## 4. Assets today
 
@@ -69,3 +70,12 @@ For P1 the asset contract to agree first: background size per room, anchor JSON 
 ## 6. Run on the Mac mini
 
 `bash /Users/seb/local-ai-system/mac-node/pixel-agents/install.sh` packs the fork (`npm pack`, which runs the checks and the build) and restarts the launchd service. The installed sha is in `$(npm root -g)/pixel-agents/.mptl-sha`. Check UI changes read-only: open the page, never confirm an archive on real sessions.
+
+## 7. Run on the Surface (Windows, Q25)
+
+- Checkout: `C:\Claude Code\Pixel Agents`. Build with `npm ci` then `npm run compile`; the server runs `dist\cli.js` from this checkout, so a rebuild takes effect when the server restarts.
+- Auto-start (Q27): `scripts\windows\install-autostart.ps1` registers the Task Scheduler task `PixelAgents` (current user, at logon and every 5 minutes, no admin; a running instance makes the extra starts no-ops). It runs `run-hidden.ps1`, which starts the server hidden on port 3300 and again 10 s after it stops, and only watches when a server already answers `/api/health` (01/12: closing PowerShell windows ended the runner while its server kept running).
+- Claude quota (Q31): read from `api.anthropic.com/api/oauth/usage` with the token `claude` → `/login` leaves in `~/.claude/.credentials.json` (lasts about 8 hours, measured 01/12: 479 min left right after login); app sessions never call the status line. Log: `~/.pixel-agents/server-windows.log`. Undo: `uninstall-autostart.ps1`.
+- `server/src/winProcesses.ts` renders Win32_Process / `netstat -ano` / services.exe as the `ps` / `lsof` / `launchctl` text the Mac parsers read, so live sessions, the RAM panel, Dừng and Tắt phiên use the same code and checks.
+- Not on Windows yet: orphans of a session (a process's folder cannot be read), Delete to the Trash (`/usr/bin/trash`), Reveal in Finder, the macOS notification, memory pressure and swap.
+- Server tests on Windows: `server/vitest.windowsHome.ts` makes `os.homedir()` follow `HOME`. Without it, tests wrote into the real `~/.pixel-agents` (measured 01/12). About 24 tests still fail on Windows because they assume Mac paths or commands (sessionTrash, sessionFootprint, mockClaudeRunner, cli, …); they failed before this work too.

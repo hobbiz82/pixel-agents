@@ -118,12 +118,18 @@ export function resetLabel(resetsAt: number, now: number): string {
 }
 
 /** When (and for Codex, from where) a quota figure was read. */
-export function readingLabel(q: Pick<ProviderQuota, 'updatedAt' | 'source'>, now: number): string {
+export function readingLabel(
+  q: Pick<ProviderQuota, 'updatedAt' | 'source'>,
+  now: number,
+  provider: 'claude' | 'codex' = 'codex',
+): string {
   const p = parts(q.updatedAt);
   const time = `${p.hour}:${p.minute}`;
   const when =
     now - q.updatedAt < DAY_MS ? `đọc lúc ${time}` : `đọc lúc ${time} ${p.day}/${p.month}`;
-  if (q.source === 'live') return `${when} · máy chủ Codex`;
+  if (q.source === 'live') {
+    return `${when} · ${provider === 'claude' ? 'máy chủ Anthropic' : 'máy chủ Codex'}`;
+  }
   if (q.source === 'log') return `${when} · nhật ký trên máy, có thể cũ`;
   return when;
 }

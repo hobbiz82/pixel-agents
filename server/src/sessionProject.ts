@@ -8,7 +8,8 @@ const WORKTREE = /^(.*?)\/(?:\.claude\/worktrees|\.codex\/worktrees|\.claude-wor
 
 export function projectOfCwd(cwd: string | undefined): string | undefined {
   if (!cwd) return undefined;
-  const trimmed = cwd.replace(/\/+$/, '');
+  // A Windows folder (C:\a\b) reads as a/b too (Q25, Surface).
+  const trimmed = cwd.replace(/\\/g, '/').replace(/\/+$/, '');
   const root = WORKTREE.exec(trimmed)?.[1] ?? trimmed;
   const name = root.split('/').pop();
   return name || undefined;

@@ -278,6 +278,25 @@ describe('codexBinary', () => {
   it('falls back to plain `codex` on PATH', () => {
     expect(codexBinary({}, '/h', () => false)).toBe('codex');
   });
+
+  it('Windows: runs the codex.exe the npm package ships, not the codex.cmd shim (Q25)', () => {
+    const exe =
+      'C:\\Users\\anh\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\codex\\codex.exe';
+    expect(
+      codexBinary(
+        { APPDATA: 'C:\\Users\\anh\\AppData\\Roaming' },
+        'C:\\Users\\anh',
+        (p) => p === exe,
+        'win32',
+      ),
+    ).toBe(exe);
+  });
+
+  it('Windows: without APPDATA it looks under the home folder, then ~/.local/bin/codex.exe', () => {
+    const local = 'C:\\Users\\anh\\.local\\bin\\codex.exe';
+    expect(codexBinary({}, 'C:\\Users\\anh', (p) => p === local, 'win32')).toBe(local);
+    expect(codexBinary({}, 'C:\\Users\\anh', () => false, 'win32')).toBe('codex');
+  });
 });
 
 describe('defaultArchiveIO.processStart', () => {

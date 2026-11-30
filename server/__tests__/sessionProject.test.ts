@@ -26,6 +26,13 @@ describe('projectOfCwd', () => {
     expect(projectOfCwd('/Users/seb/skills/')).toBe('skills');
   });
 
+  it('reads a Windows folder (Surface, Q25), worktree included', () => {
+    expect(projectOfCwd('C:\\Claude Code\\Pixel Agents')).toBe('Pixel Agents');
+    expect(projectOfCwd('C:\\Claude Code\\Pixel Agents\\.claude\\worktrees\\x-1')).toBe(
+      'Pixel Agents',
+    );
+  });
+
   it('returns undefined for empty or root paths', () => {
     expect(projectOfCwd('')).toBeUndefined();
     expect(projectOfCwd('/')).toBeUndefined();

@@ -27,6 +27,7 @@ import { defaultArchiveIO, foldArchiveLog } from './sessionArchive.js';
 import { parsePsRows } from './sessionInspect.js';
 import { projectOfCwd } from './sessionProject.js';
 import type { SessionMeta, SessionOrigin } from './types.js';
+import { winPs } from './winProcesses.js';
 
 export interface SessionRecord {
   pid: number;
@@ -517,17 +518,20 @@ export function defaultIO(
       return out;
     },
     readPs: () =>
-      new Promise((resolve, reject) => {
-        // Start time + command too, for the machine RAM split by kind (machineRam.ts);
-        // the command is only classified on the server and never sent. UTC + C
-        // locale: the same reading sessionInspect.parsePsRows expects.
-        execFile(
-          'ps',
-          ['-axo', 'pid=,ppid=,rss=,lstart=,args='],
-          { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } },
-          (err, stdout) => (err ? reject(err) : resolve(stdout)),
-        );
-      }),
+      // Windows (Q25): the same ps text, built from Win32_Process (winProcesses.ts).
+      process.platform === 'win32'
+        ? winPs()
+        : new Promise((resolve, reject) => {
+            // Start time + command too, for the machine RAM split by kind (machineRam.ts);
+            // the command is only classified on the server and never sent. UTC + C
+            // locale: the same reading sessionInspect.parsePsRows expects.
+            execFile(
+              'ps',
+              ['-axo', 'pid=,ppid=,rss=,lstart=,args='],
+              { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } },
+              (err, stdout) => (err ? reject(err) : resolve(stdout)),
+            );
+          }),
     readCodex: () => readCodexSessions(),
     readLastActivity,
     transcriptMtime: async (file) => (await stat(file)).mtimeMs,

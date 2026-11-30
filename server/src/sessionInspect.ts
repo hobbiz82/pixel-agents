@@ -23,6 +23,7 @@ import { open } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { LONG_RUNNING_DEV_SERVER_MS, LONG_RUNNING_MS } from './constants.js';
+import { winPorts, winPs, winServices } from './winProcesses.js';
 
 /** What a process is, for the RAM split. Derived here from the command line, which never leaves. */
 export type ProcessKind =
@@ -694,6 +695,29 @@ export function sharedSnapshots(
 }
 
 export function defaultInspectIO(): InspectIO {
+  if (process.platform === 'win32') return { ...macInspectIO(), ...windowsInspectIO() };
+  return macInspectIO();
+}
+
+/**
+ * Windows (Q25): the same texts from Win32_Process, netstat and services.exe
+ * (winProcesses.ts). A process's folder cannot be read on Windows, so orphans
+ * are not looked for there (cwds answers nothing).
+ */
+function windowsInspectIO(): Pick<
+  InspectIO,
+  'ps' | 'listening' | 'established' | 'launchdPids' | 'cwds'
+> {
+  return {
+    ps: winPs,
+    listening: () => winPorts('LISTENING').catch(() => ''),
+    established: () => winPorts('ESTABLISHED').catch(() => ''),
+    launchdPids: winServices,
+    cwds: async () => '',
+  };
+}
+
+function macInspectIO(): InspectIO {
   return {
     ps: () => run('ps', ['-axo', 'pid=,ppid=,rss=,lstart=,args=']),
     // lsof exits 1 when nothing matches: that is an empty answer, not an error.
