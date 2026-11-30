@@ -15,7 +15,13 @@ if (-not (Test-Path (Join-Path $repo 'dist\cli.js'))) {
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
   -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $user
+# Every 5 minutes as well: if the hidden runner was ended (closing PowerShell
+# windows can do that, 01/12), the task starts it again. While it runs, the
+# extra starts are ignored (MultipleInstances IgnoreNew).
+$every5 = New-ScheduledTaskTrigger -Once -At (Get-Date) `
+  -RepetitionInterval (New-TimeSpan -Minutes 5)
+$trigger = @($logon, $every5)
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited

@@ -13,7 +13,22 @@ $log = Join-Path $logDir 'server-windows.log'
 $node = (Get-Command node.exe).Source
 $cli = Join-Path $repo 'dist\cli.js'
 
+function Test-Server {
+  try {
+    $null = Invoke-WebRequest "http://127.0.0.1:$Port/api/health" -UseBasicParsing -TimeoutSec 3
+    return $true
+  } catch {
+    return $false
+  }
+}
+
 while ($true) {
+  # A server left running by an earlier runner (this one was killed, its
+  # node child was not): watch it instead of starting a second one.
+  if (Test-Server) {
+    Start-Sleep -Seconds 30
+    continue
+  }
   "[$(Get-Date -Format o)] start $cli --port $Port" | Out-File -Append -Encoding utf8 $log
   $p = Start-Process -FilePath $node -ArgumentList @("`"$cli`"", '--port', "$Port") `
     -WorkingDirectory $repo -WindowStyle Hidden -PassThru `
