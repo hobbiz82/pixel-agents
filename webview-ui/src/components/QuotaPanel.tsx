@@ -48,13 +48,21 @@ function WindowRow({ label, w, now }: { label: string; w: QuotaWindow; now: numb
   );
 }
 
-function ProviderBlock({ q, now }: { q: ProviderQuota; now: number }) {
+function ProviderBlock({
+  q,
+  now,
+  provider,
+}: {
+  q: ProviderQuota;
+  now: number;
+  provider: 'claude' | 'codex';
+}) {
   return (
     <>
       {q.fiveHour && <WindowRow label="5 giờ" w={q.fiveHour} now={now} />}
       {q.sevenDay && <WindowRow label="7 ngày" w={q.sevenDay} now={now} />}
       <div className="text-xs text-text-muted" data-testid="quota-reading">
-        {readingLabel(q, now)}
+        {readingLabel(q, now, provider)}
       </div>
     </>
   );
@@ -97,15 +105,18 @@ function QuotaBody({ quota, readOnly, onSetClaudeReader }: QuotaPanelProps) {
     <>
       <div className="text-text">Claude</div>
       {quota.claude ? (
-        <ProviderBlock q={quota.claude} now={now} />
+        <ProviderBlock q={quota.claude} now={now} provider="claude" />
       ) : (
         <div className="text-xs text-text-muted leading-snug" data-testid="quota-claude-empty">
+          {
+            'Chưa có số liệu. Em hỏi Anthropic 5 phút một lần bằng đăng nhập của Claude Code: anh mở "claude" trong terminal và gõ /login (đăng nhập hết hạn sau khoảng 8 giờ nếu không mở lại). '
+          }
           {quota.claudeReader === 'other' &&
             'Anh đang có status line riêng nên em không cài bộ đọc hạn mức Claude (không thay của anh).'}
           {quota.claudeReader === 'ours' &&
             'Đã bật. Số liệu có khi 1 phiên Claude trả lời câu kế tiếp.'}
           {quota.claudeReader === 'none' &&
-            'Claude chỉ báo hạn mức cho "status line". Bật để em thêm 1 status line vào ~/.claude/settings.json; nó chỉ ghi % đã dùng + giờ reset vào ~/.pixel-agents. Tắt được ở đây.'}
+            'Phiên chạy trong terminal còn báo hạn mức qua "status line": bật để em thêm 1 status line vào ~/.claude/settings.json; nó chỉ ghi % đã dùng + giờ reset vào ~/.pixel-agents. Tắt được ở đây.'}
         </div>
       )}
       {!readOnly && quota.claudeReader === 'none' && (
@@ -125,7 +136,7 @@ function QuotaBody({ quota, readOnly, onSetClaudeReader }: QuotaPanelProps) {
       )}
       <div className="text-text pt-2">Codex</div>
       {quota.codex ? (
-        <ProviderBlock q={quota.codex} now={now} />
+        <ProviderBlock q={quota.codex} now={now} provider="codex" />
       ) : (
         <div className="text-xs text-text-muted">Chưa có số liệu Codex.</div>
       )}

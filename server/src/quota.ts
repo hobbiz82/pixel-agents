@@ -361,28 +361,36 @@ export function fetchCodexRateLimits(
 /** How often the Codex server is asked (each ask starts `codex app-server` for ~1 s). */
 export const CODEX_LIVE_EVERY_MS = 5 * 60_000;
 
-/** Live reading at most every 5 minutes; the newer of live and rollout wins. */
+/**
+ * Live reading at most every 5 minutes; the newer of live and rollout wins.
+ * Claude (Q31) uses it too: `parse` = claudeQuotaFromUsage, the local reading
+ * is the status line file, shown untagged (`tagLog: false`).
+ */
 export function makeCodexQuotaReader(deps: {
   fetchLive: () => Promise<unknown>;
   readLog: () => Promise<ProviderQuota | null>;
   now: () => number;
   liveEveryMs?: number;
+  parse?: (raw: unknown, now: number) => ProviderQuota | null;
+  tagLog?: boolean;
 }): () => Promise<ProviderQuota | null> {
   let lastLive: ProviderQuota | null = null;
   let lastAsk = -Infinity;
   const every = deps.liveEveryMs ?? CODEX_LIVE_EVERY_MS;
+  const parse = deps.parse ?? codexQuotaFromRateLimits;
   return async () => {
     const now = deps.now();
     if (now - lastAsk >= every) {
       lastAsk = now;
       try {
-        lastLive = codexQuotaFromRateLimits(await deps.fetchLive(), now) ?? lastLive;
+        lastLive = parse(await deps.fetchLive(), now) ?? lastLive;
       } catch {
         // keep the last live reading; the rollouts may still have a newer one
       }
     }
     const fromLog = await deps.readLog().catch(() => null);
-    const logQ = fromLog ? { ...fromLog, source: 'log' as const } : null;
+    const logQ =
+      fromLog && deps.tagLog !== false ? { ...fromLog, source: 'log' as const } : fromLog;
     if (lastLive && (!logQ || lastLive.updatedAt >= logQ.updatedAt)) return lastLive;
     return logQ;
   };
@@ -407,8 +415,80 @@ export interface QuotaIO {
   stop?: () => void;
 }
 
+/**
+ * Claude (Q31, Surface 01/12): app sessions never call the status line, so the
+ * limits are also asked from Anthropic's usage endpoint (undocumented; the one
+ * the Claude usage displays use) with the token Claude Code keeps after
+ * `/login` in ~/.claude/.credentials.json. The token is read for each ask,
+ * held only for that request, never logged, never sent to a page, and never
+ * refreshed here: when it has expired nothing is asked until Claude Code
+ * renews it. macOS keeps it in the Keychain instead, so there this finds none.
+ */
+export const CLAUDE_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+
+export function claudeCredentialsFile(): string {
+  return path.join(os.homedir(), '.claude', '.credentials.json');
+}
+
+/** Claude Code's login access token while it is still valid; null otherwise. */
+export async function readClaudeAccessToken(
+  file = claudeCredentialsFile(),
+  now = Date.now(),
+): Promise<string | null> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    return null;
+  }
+  const o = (raw as { claudeAiOauth?: unknown } | null)?.claudeAiOauth;
+  if (!o || typeof o !== 'object') return null;
+  const { accessToken, expiresAt } = o as { accessToken?: unknown; expiresAt?: unknown };
+  if (typeof accessToken !== 'string' || !accessToken) return null;
+  if (!finite(expiresAt) || expiresAt <= now) return null;
+  return accessToken;
+}
+
+/** One GET of the usage endpoint; null (no request) without a valid token. */
+export async function fetchClaudeUsage(
+  readToken: () => Promise<string | null> = () => readClaudeAccessToken(),
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 10_000,
+): Promise<unknown> {
+  const token = await readToken();
+  if (!token) return null;
+  const res = await fetchImpl(CLAUDE_USAGE_URL, {
+    headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`Claude usage ${res.status}`);
+  return res.json();
+}
+
+/** `{five_hour|seven_day: {utilization (0–100), resets_at (ISO)}}` → quota, marked live. */
+export function claudeQuotaFromUsage(body: unknown, now: number): ProviderQuota | null {
+  if (!body || typeof body !== 'object') return null;
+  const pick = (name: string): QuotaWindow | undefined => {
+    const w = (body as Record<string, unknown>)[name];
+    if (!w || typeof w !== 'object') return undefined;
+    const { utilization, resets_at } = w as { utilization?: unknown; resets_at?: unknown };
+    const resetsAt = typeof resets_at === 'string' ? Date.parse(resets_at) : NaN;
+    return finite(utilization) && Number.isFinite(resetsAt)
+      ? { usedPercent: utilization, resetsAt }
+      : undefined;
+  };
+  const q = withWindows(pick('five_hour'), pick('seven_day'), now);
+  return q ? { ...q, source: 'live' } : null;
+}
+
 const defaultQuotaIO: QuotaIO = {
-  readClaude: () => readClaudeQuota(),
+  readClaude: makeCodexQuotaReader({
+    fetchLive: () => fetchClaudeUsage(),
+    readLog: () => readClaudeQuota(),
+    parse: claudeQuotaFromUsage,
+    tagLog: false,
+    now: () => Date.now(),
+  }),
   readCodex: makeCodexQuotaReader({
     fetchLive: () => fetchCodexRateLimits(),
     readLog: () => readCodexQuota(),
